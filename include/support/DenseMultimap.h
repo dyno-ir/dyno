@@ -166,4 +166,12 @@ class DenseMultimap
   using Base = LargeSetMap<
       DenseMultimapBase<DenseMultimap<K, V>, K, V, DenseMapBucket<K, V>>>;
   using Base::Base;
+
+public:
+  DenseMultimap() = default;
+  DenseMultimap(const DenseMultimap &) = default;
+  DenseMultimap(DenseMultimap &&) = default;
+  DenseMultimap &operator=(const DenseMultimap &) = default;
+  DenseMultimap &operator=(DenseMultimap &&) = default;
+  ~DenseMultimap() { this->Base::clearDelete(); }
 };
