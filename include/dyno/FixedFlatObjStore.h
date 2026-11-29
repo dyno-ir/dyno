@@ -51,14 +51,21 @@ private:
   }
 
   auto objs() {
-    return Range{space}
-        .transform([&](size_t i, auto &elem) {
-          auto ref = FatRefT{ObjRef<T>{ObjID::num_t(i)}, &elem};
-          if (getIsValid(ref))
-            return std::make_optional(ref);
-          return std::nullopt;
-        })
-        .drop_optional();
+    if constexpr (UninitObj<T>) {
+      return Range{space}
+          .transform([&](size_t i, auto &elem) {
+            auto ref = FatRefT{ObjRef<T>{ObjID::num_t(i)}, &elem};
+            if (getIsValid(ref))
+              return std::make_optional(ref);
+            return std::nullopt;
+          })
+          .drop_optional();
+    } else {
+      return Range{valid.raw()}.set_bits().tf([&](size_t idx) {
+        auto ref = FatRefT{ObjRef<T>{ObjID::num_t(idx)}, &space[idx]};
+        return ref;
+      });
+    }
   }
 
 public:

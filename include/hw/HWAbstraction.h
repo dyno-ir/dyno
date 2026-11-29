@@ -1853,8 +1853,11 @@ public:
     }
   }
   void destroyInstr(InstrRef instr) {
-    for (auto oref : instr.defs()) {
-      auto obj = oref->fat();
+    ctx.getStore<Instr>()._call_destroy_hooks(instr);
+
+    for (auto def : instr.defs()) {
+      auto obj = def->fat();
+      def.replace(FatDynObjRef{nullref});
       destroyObj(obj);
     }
 
@@ -1876,7 +1879,7 @@ public:
       }
     }
     instr.destroyOthers();
-    ctx.getStore<Instr>().destroy(instr);
+    ctx.getStore<Instr>()._destroy_no_hook(instr);
   }
   void destroyBlock(BlockRef block) {
     SmallVec<InstrRef, 16> toDestroy{block.size()};

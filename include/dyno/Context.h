@@ -325,6 +325,8 @@ public:
 
   // destroy defs, removes others from instrDef use if tracked
   void destroyInstr(InstrRef instr) {
+    getStore<Instr>()._call_destroy_hooks(instr);
+
     for (auto oref : instr.defs()) {
       auto obj = oref->fat();
       if (Operand::isDefUseOperand(obj)) {
@@ -339,7 +341,7 @@ public:
     if (getCtx<CoreDialectContext>().cfg.contains(instr))
       getCtx<CoreDialectContext>().cfg[instr].erase();
     instr.destroyOthers();
-    getStore<Instr>().destroy(instr);
+    getStore<Instr>()._destroy_no_hook(instr);
   }
 };
 
