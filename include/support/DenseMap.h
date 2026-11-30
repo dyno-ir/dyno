@@ -36,6 +36,7 @@ public:
   }
   Bucket *&getBuckets() { return static_cast<Derived *>(this)->getBuckets(); }
   Derived &self() { return *static_cast<Derived *>(this); }
+  const Derived &cself() const { return *static_cast<const Derived *>(this); }
 
   DenseSetMapBase(size_type cap, size_type sz) : cap(cap), sz(sz) {}
 
@@ -753,14 +754,19 @@ public:
     other.cap = 0;
   }
   LargeSetMap &operator=(const LargeSetMap &other) {
-    std::destroy_at(this);
-    std::construct_at(this, other);
+    if (this != &other) {
+      auto *self = &this->self();
+      std::destroy_at(self);
+      std::construct_at(self, other.cself());
+    }
     return *this;
   }
   LargeSetMap &operator=(LargeSetMap &&other) {
-    if (this->buckets)
-      std::destroy_at(this);
-    std::construct_at(this, std::move(other));
+    if (this != &other) {
+      auto *self = &this->self();
+      std::destroy_at(self);
+      std::construct_at(self, std::move(other.self()));
+    }
     return *this;
   }
   LargeSetMap(size_t cap)
@@ -846,13 +852,19 @@ public:
     other.cap = 0;
   }
   SmallSetMap &operator=(const SmallSetMap &other) {
-    std::destroy_at(this);
-    std::construct_at(this, other);
+    if (this != &other) {
+      auto *self = &this->self();
+      std::destroy_at(self);
+      std::construct_at(self, other.cself());
+    }
     return *this;
   }
   SmallSetMap &operator=(SmallSetMap &&other) {
-    std::destroy_at(this);
-    std::construct_at(this, std::move(other));
+    if (this != &other) {
+      auto *self = &this->self();
+      std::destroy_at(self);
+      std::construct_at(self, std::move(other.self()));
+    }
     return *this;
   }
   SmallSetMap(size_t cap)
