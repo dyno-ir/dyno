@@ -63,11 +63,17 @@ public:
   uint32_t hashOperand(IsThinOperandRef auto operand) {
     return DenseMapInfo<DynObjRef>::getHashValue(operand->thin());
   }
+  uint32_t hashTrivia(IsInstrRef auto instr) {
+    // todo: incorporate def numBits into the hash
+    return DenseMapInfo<DynObjRef>::getHashValue(
+        HWInstrRef{instr}.parentProc(ctx));
+  }
   uint32_t hashInstr(IsInstrRef auto instr) {
     uint32_t acc = 0;
     acc = hash_combine(acc, hash_u32(instr.getDialectOpcode().raw()));
     for (auto op : instr.others())
       acc = hash_combine(acc, hashOperand(op));
+    acc = hash_combine(acc, hashTrivia(instr));
     return acc;
   }
 
@@ -86,7 +92,7 @@ public:
     return true;
   }
 
-  static bool instrDeepEqual(IsInstrRef auto &lhs, IsInstrRef auto &rhs) {
+  bool instrDeepEqual(IsInstrRef auto &lhs, IsInstrRef auto &rhs) {
     if (lhs.getNumOperands() != rhs.getNumOperands())
       return false;
     if (lhs.getNumDefs() != rhs.getNumDefs())
@@ -98,7 +104,9 @@ public:
       if (lhs.other(i)->thin() != rhs.other(i)->thin())
         return false;
 
-    // todo: incorporate this into the hash
+    if (HWInstrRef{lhs}.parentProc(ctx) != HWInstrRef{rhs}.parentProc(ctx))
+      return false;
+
     for (size_t i = 0; i < lhs.getNumDefs(); i++)
       if (!defIsCompatible(lhs.def(i), rhs.def(i)))
         return false;
@@ -200,6 +208,9 @@ public:
       return nullref;
     auto other = ctx.resolve(it.val());
 
+    assert(HWInstrRef{other}.parentProc(ctx) ==
+           HWInstrRef{instr}.parentProc(ctx));
+
     if (keepNew) {
       it.val() = instr;
       instrHashes.get_ensure(instr) = instrHashes[other];
@@ -241,9 +252,6 @@ public:
       ctx.getCFG()[other].erase();
       ctx.getCFG()[instr].replace(other);
     };
-
-    assert(HWInstrRef{other}.parentProc(ctx) ==
-           HWInstrRef{instr}.parentProc(ctx));
 
     BlockRef otherBl = HWInstrRef{other}.parentBlock(ctx);
     BlockRef instrBl = HWInstrRef{instr}.parentBlock(ctx);
