@@ -94,6 +94,7 @@ jobs:
       run: ccache -s
 
     - name: Test
+      id: test
       env:
         CXX: clang++-${{ env.LLVM_VER }}
         CXXFLAGS: -stdlib=libc++
@@ -114,3 +115,22 @@ jobs:
           ${{github.workspace}}/build/bench_*.json
           ${{github.workspace}}/build/Testing/Temporary/LastTest.log
           ${{github.workspace}}/build/failed_logs/**
+
+    - name: Create dyno-explorer token
+      id: explorer-token
+      if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.test.outcome == 'success'
+      uses: actions/create-github-app-token@v3.4.0
+      with:
+        app-id: ${{ secrets.APP_ID }}
+        private-key: ${{ secrets.APP_PRIVATE_KEY }}
+        owner: dyno-ir
+        repositories: dyno-explorer
+
+    - name: Dispatch dyno-explorer bump
+      if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.test.outcome == 'success'
+      env:
+        GH_TOKEN: ${{ steps.explorer-token.outputs.token }}
+        DYNO_SHA: ${{ github.sha }}
+      run: |
+        printf '{"event_type":"dyno-tested","client_payload":{"sha":"%s"}}' "$DYNO_SHA" \
+          | gh api --method POST repos/dyno-ir/dyno-explorer/dispatches --input -
