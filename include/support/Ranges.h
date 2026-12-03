@@ -145,6 +145,82 @@ inline auto make_earlyincr_range(std::ranges::forward_range auto &&rg) {
   return Range{earlyincr_iterator{rg.begin()}, earlyincr_iterator{rg.end()}};
 }
 
+template <typename T> class lateincr_iterator {
+  T anchor;
+  T cur;
+
+public:
+  using iterator_category = std::forward_iterator_tag;
+  using value_type = typename std::iterator_traits<T>::value_type;
+  using pointer = typename std::iterator_traits<T>::pointer;
+  using reference = typename std::iterator_traits<T>::reference;
+  using difference_type = typename std::iterator_traits<T>::difference_type;
+
+  lateincr_iterator(T it) : anchor(it), cur(it) {}
+
+  reference operator*() { return *cur; }
+
+  lateincr_iterator &operator++() {
+    T next = anchor;
+    ++next;
+    if (next == cur) {
+      anchor = next;
+      ++cur;
+    } else {
+      cur = next;
+    }
+    return *this;
+  }
+
+  lateincr_iterator operator++(int) {
+    lateincr_iterator tmp(*this);
+    ++(*this);
+    return tmp;
+  }
+
+  friend bool operator==(const lateincr_iterator &a,
+                         const lateincr_iterator &b) {
+    return a.cur == b.cur;
+  }
+  friend bool operator!=(const lateincr_iterator &a,
+                         const lateincr_iterator &b) {
+    return !(a == b);
+  }
+};
+
+template <typename T>
+class lateincr_iterator2
+    : public base_iterator<lateincr_iterator2<T>, std::forward_iterator_tag,
+                           typename std::iterator_traits<T>::difference_type> {
+  T it;
+  bool first;
+
+public:
+  using iterator_category = std::forward_iterator_tag;
+  using value_type = typename std::iterator_traits<T>::value_type;
+  using pointer = typename std::iterator_traits<T>::pointer;
+  using reference = typename std::iterator_traits<T>::reference;
+  using difference_type = typename std::iterator_traits<T>::difference_type;
+
+  constexpr lateincr_iterator2(T it, bool first) : it(it), first(first) {}
+
+  constexpr T iter() const { return first ? it : std::next(it); }
+  constexpr reference operator*() const { return *iter(); }
+
+  constexpr lateincr_iterator2 &operator++() {
+    if (first) {
+      first = false;
+      return *this;
+    }
+    ++it;
+    return *this;
+  }
+  constexpr friend bool operator==(const lateincr_iterator2 &a,
+                                   const lateincr_iterator2 &b) {
+    return a.iter() == b.iter();
+  }
+};
+
 template <typename T> class deref_iterator {
   T it{};
 
@@ -835,6 +911,94 @@ public:
   }
 };
 
+template <typename It1, typename It2> class append_iterator {
+  It1 it1;
+  It1 end1;
+  It2 it2;
+  It2 begin2;
+  It2 end2;
+  bool firstDone = false;
+
+  static constexpr bool isBidir1 =
+      std::is_same_v<typename std::iterator_traits<It1>::iterator_category,
+                     std::bidirectional_iterator_tag> ||
+      std::is_same_v<typename std::iterator_traits<It1>::iterator_category,
+                     std::random_access_iterator_tag>;
+  static constexpr bool isBidir2 =
+      std::is_same_v<typename std::iterator_traits<It2>::iterator_category,
+                     std::bidirectional_iterator_tag> ||
+      std::is_same_v<typename std::iterator_traits<It2>::iterator_category,
+                     std::random_access_iterator_tag>;
+
+public:
+  using value_type = typename std::iterator_traits<It1>::value_type;
+  static_assert(std::is_same_v<value_type,
+                               typename std::iterator_traits<It2>::value_type>);
+  using reference = value_type;
+  using pointer = value_type *;
+  using difference_type =
+      std::common_type_t<typename std::iterator_traits<It1>::difference_type,
+                         typename std::iterator_traits<It2>::difference_type>;
+  using iterator_category =
+      std::conditional_t<isBidir1 && isBidir2, std::bidirectional_iterator_tag,
+                         std::forward_iterator_tag>;
+
+  append_iterator(It1 begin1, It1 end1, It2 begin2, It2 end2, bool atEnd)
+      : it1(begin1), end1(end1), it2(atEnd ? end2 : begin2), begin2(begin2),
+        end2(end2), firstDone(begin1 == end1) {}
+
+  value_type operator*() const { return firstDone ? *it2 : *it1; }
+
+  append_iterator &operator++() {
+    if (!firstDone) {
+      ++it1;
+      if (it1 == end1)
+        firstDone = true;
+    } else {
+      ++it2;
+    }
+    return *this;
+  }
+
+  append_iterator operator++(int) {
+    append_iterator tmp(*this);
+    ++(*this);
+    return tmp;
+  }
+
+  append_iterator &operator--()
+    requires(isBidir1 && isBidir2)
+  {
+    if (!firstDone) {
+      --it1;
+    } else if (it2 != begin2) {
+      --it2;
+    } else {
+      firstDone = false;
+      it1 = std::prev(end1);
+    }
+    return *this;
+  }
+
+  append_iterator operator--(int)
+    requires(isBidir1 && isBidir2)
+  {
+    append_iterator tmp(*this);
+    --(*this);
+    return tmp;
+  }
+
+  friend bool operator==(const append_iterator &a, const append_iterator &b) {
+    if (a.firstDone != b.firstDone)
+      return false;
+    return a.firstDone ? a.it2 == b.it2 : a.it1 == b.it1;
+  }
+
+  friend bool operator!=(const append_iterator &a, const append_iterator &b) {
+    return !(a == b);
+  }
+};
+
 template <typename T> class pairwise_iterator {
   T it{};
 
@@ -1261,6 +1425,11 @@ public:
     return ::Range{earlyincr_iterator{beginIt}, earlyincr_iterator{endIt}};
   }
 
+  constexpr auto lateincr() {
+    return ::Range{lateincr_iterator{beginIt},
+                   lateincr_iterator{endIt}};
+  }
+
   constexpr auto deref() {
     return ::Range{deref_iterator{beginIt}, deref_iterator{endIt}};
   }
@@ -1480,6 +1649,14 @@ public:
     return ::Range{zip_iterator{begin(), other.begin()},
                    zip_iterator{end(), other.end()}};
   }
+  template <typename T> constexpr auto append(const T &other) {
+    using It2 = decltype(other.begin());
+    return ::Range{append_iterator<It, It2>{beginIt, endIt, other.begin(),
+                                            other.end(), false},
+                   append_iterator<It, It2>{endIt, endIt, other.begin(),
+                                            other.end(), true}};
+  }
+
   constexpr auto pairwise() {
     if constexpr (requires { endIt - beginIt; }) {
       assert((endIt - beginIt) % 2 == 0);

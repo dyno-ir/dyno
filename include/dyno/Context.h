@@ -274,6 +274,11 @@ public:
   // slow destroy
   void destroy(FatDynObjRef<> ref) { destroyers[ref](ref); }
 
+  template <IsAnyFatRef T> T resolve(T ref) {
+    static_assert(!IsAnyFatRef<T>, "resolve called on already resolved ref");
+    return ref;
+  }
+
   template <typename T> ObjTraits<T>::FatRefT resolve(ObjRef<T> ref) {
     return getStore<T>().resolve(ref);
   }

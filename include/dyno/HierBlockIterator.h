@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dyno/CFG.h"
+#include "support/Ranges.h"
 #include <iterator>
 
 namespace dyno {
@@ -62,6 +63,56 @@ public:
   BlockRef_iterator_base getBlockIter() { return (*cfg)[cur]; }
 };
 
+class StableBlockWithEndIterator
+    : public append_iterator<StableBlockIterator, const InstrRef *> {
+  using Base = append_iterator<StableBlockIterator, const InstrRef *>;
+  inline static const InstrRef blockEndSentinel = InstrRef{nullref};
+
+  BlockRef block;
+
+  StableBlockWithEndIterator(BlockRef block, bool atEnd)
+      : Base(StableBlockIterator{block.end()}, StableBlockIterator{block.end()},
+             &blockEndSentinel, &blockEndSentinel + 1, atEnd),
+        block(block) {}
+
+public:
+  explicit StableBlockWithEndIterator(BlockRef block)
+      : Base(StableBlockIterator{block.begin()},
+             StableBlockIterator{block.end()}, &blockEndSentinel,
+             &blockEndSentinel + 1, false),
+        block(block) {}
+  explicit StableBlockWithEndIterator(BlockRef_iterator_base it)
+      : Base(StableBlockIterator{it}, StableBlockIterator{it.blockRef().end()},
+             &blockEndSentinel, &blockEndSentinel + 1, false),
+        block(it.blockRef()) {}
+
+  static StableBlockWithEndIterator makeEnd(BlockRef block) {
+    return StableBlockWithEndIterator{block, true};
+  }
+
+  BlockRef blockRef() const { return block; }
+
+  StableBlockWithEndIterator &operator++() {
+    Base::operator++();
+    return *this;
+  }
+  StableBlockWithEndIterator operator++(int) {
+    StableBlockWithEndIterator tmp(*this);
+    ++(*this);
+    return tmp;
+  }
+  StableBlockWithEndIterator &operator--() {
+    Base::operator--();
+    return *this;
+  }
+  StableBlockWithEndIterator operator--(int) {
+    StableBlockWithEndIterator tmp(*this);
+    --(*this);
+    return tmp;
+  }
+
+};
+
 template <typename BlockIt> class HierBlockRangeIterBase {
   BlockIt it;
   uint32_t depth = 0;
@@ -78,24 +129,29 @@ public:
     auto isNonEmptyBlockRef = [](Operand &opRef) {
       return opRef.template is<BlockRef>() && !opRef.as<BlockRef>().empty();
     };
-    auto blockIt =
-        std::find_if(*it->def_begin(), *it->def_end(), isNonEmptyBlockRef);
-    if (blockIt != *it->def_end()) {
-      depth++;
-      it = BlockIt{blockIt->template as<BlockRef>().begin()};
-      return *this;
+    auto current = *it;
+    if (current) {
+      auto blockIt =
+          std::find_if(*current.def_begin(), *current.def_end(),
+                       isNonEmptyBlockRef);
+      if (blockIt != *current.def_end()) {
+        depth++;
+        it = BlockIt{blockIt->template as<BlockRef>().begin()};
+        return *this;
+      }
     }
 
     auto prev = it++;
 
-    while (it.isEnd() && depth != 0) {
+    while (isBlockItEnd() && depth != 0) {
       auto def = *prev.blockRef().def();
       auto instr = def.instr();
 
       it = BlockIt{prev.blockRef().getCFG()[instr]};
-      auto blockIt =
-          std::find_if(std::next(def), *it->def_end(), isNonEmptyBlockRef);
-      if (blockIt != *it->def_end()) {
+      auto current = *it;
+      auto blockIt = std::find_if(
+          std::next(def), *current.def_end(), isNonEmptyBlockRef);
+      if (blockIt != *current.def_end()) {
         it = BlockIt{blockIt->template as<BlockRef>().begin()};
         break;
       }
@@ -118,12 +174,21 @@ public:
 
   friend bool operator==(HierBlockRangeIterBase lhs,
                          HierBlockRangeIterBase rhs) {
-    assert(!(lhs.it.isEnd() && rhs.it.isEnd()) || (lhs.depth == rhs.depth));
+    assert(!(lhs.isBlockItEnd() && rhs.isBlockItEnd()) ||
+           (lhs.depth == rhs.depth));
     return lhs.it == rhs.it && lhs.depth == rhs.depth;
   }
 
-  bool isEnd() { return depth == 0 && it.isEnd(); }
+  bool isEnd() { return depth == 0 && isBlockItEnd(); }
   uint32_t getDepth() const { return depth; }
+
+private:
+  bool isBlockItEnd() {
+    if constexpr (requires { it.isEnd(); })
+      return it.isEnd();
+    else
+      return it == BlockIt::makeEnd(it.blockRef());
+  }
 };
 
 using HierBlockRangeIter = HierBlockRangeIterBase<BlockRef_iterator<true>>;
@@ -146,6 +211,22 @@ public:
   }
   StableHierBlockRangeIter end() {
     return StableHierBlockRangeIter{block.end()};
+  }
+};
+
+using StableHierBlockRangeIterWithEnd =
+    HierBlockRangeIterBase<StableBlockWithEndIterator>;
+
+class StableHierBlockRangeWithEnd {
+public:
+  BlockRef block;
+  StableHierBlockRangeWithEnd(BlockRef block) : block(block) {}
+  StableHierBlockRangeIterWithEnd begin() {
+    return StableHierBlockRangeIterWithEnd{StableBlockWithEndIterator{block}};
+  }
+  StableHierBlockRangeIterWithEnd end() {
+    return StableHierBlockRangeIterWithEnd{
+        StableBlockWithEndIterator::makeEnd(block)};
   }
 };
 

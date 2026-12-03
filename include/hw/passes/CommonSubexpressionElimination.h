@@ -79,6 +79,8 @@ public:
 
   static bool defIsCompatible(IsFatOperandRef auto lhs,
                               IsFatOperandRef auto rhs) {
+    if (lhs->thin().getType() != rhs->thin().getType())
+      return false;
     if (lhs->template is<WireRef>() && rhs->template is<WireRef>()) {
       if (*lhs->template as<WireRef>()->numBits !=
           *rhs->template as<WireRef>()->numBits)
@@ -160,8 +162,6 @@ public:
     return std::make_pair(false, instrDedupeMap.insert(hash, instr));
   }
   void erase(InstrRef instr) {
-    if (ignoreForCSE(instr))
-      return;
     auto hash = instrHashes.get_ensure(instr);
     auto it = instrDedupeMap.find(hash);
     bool found [[maybe_unused]] = false;
@@ -230,9 +230,8 @@ public:
         })};
         replaceUsesF(oldRef, newRef);
 
-        for (auto useI : uses) {
+        for (auto useI : uses)
           findOrInsertCFG(useI, destroyInstrF, replaceUsesF);
-        }
       }
     };
     auto assertComesFirst = [this](InstrRef first, InstrRef second) {

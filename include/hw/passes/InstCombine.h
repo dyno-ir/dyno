@@ -227,36 +227,23 @@ private:
       currentReplaced.emplace_back(ref);
     });
 
-    SmallDenseSet<ObjRef<Instr>> deduped;
-    auto rng = Range{currentReplaced}.subrange(pos).tf([&](auto op) {
-      if (op.instr().getNumDefs() == 1)
-        if (auto asW = op.instr().def().template dyn_as<WireRef>()) {
-          if (asW.getNumDefs() != 1) {
-            dbgs() << "multi def:\n";
-            for (auto def : asW.defs())
-              dumpInstr(def.instr(), ctx);
-            assert(0);
-          }
-        }
-      return op.instr();
-    });
-    for (auto e : rng)
-      deduped.findOrInsert(e);
-    for (auto instr : Range{deduped}.resolve(ctx)) {
+    if (!config.cse)
+      return;
+
+    SmallVec<InstrRef, 8> replacedInstrs;
+    for (auto operand : Range{currentReplaced}.subrange(pos))
+      replacedInstrs.emplace_back(operand.instr());
+
+    for (auto instr : replacedInstrs) {
       if (TaggedIRef{instr}.get())
         continue;
-      // fixme: recomputing analyses twice
       recomputeAnalysesAtDefs(instr);
-      auto repl = cseMap.findOrInsertCFG(
+      cseMap.findOrInsertCFG(
           instr,
-          // fixme: old hook debug info is correct one, but also gets pattern
-          // debug info. actually maybe not, jsut currentReplaced?
           CallableRef{this, &BindMethod<&InstCombinePass::cfgOldHook>::fv},
           CallableRef{this,
                       &BindMethod<&InstCombinePass::replaceUsesGeneric>::fv},
           true);
-      // if (repl)
-      //   TaggedIRef{repl}.get() = 0;
     }
   }
 
@@ -1218,7 +1205,7 @@ private:
       build.buildInstrRaw(opc, 2).addRef(outWire).other().addRef(newVal);
     }
 
-    // instr.def(0).replace(FatDynObjRef<>{nullref});
+    instr.def(0).replace(FatDynObjRef<>{nullref});
     deleteMatchedInstr(instr);
     return PAT_TRUE;
   }
@@ -1626,17 +1613,7 @@ private:
       auto repl = operandEqualsFrag(defW, frag);
       if (!repl)
         return false;
-      // keep old wire to avoid sorting all uses
-      // todo: do this properly with builder def arg
-      if (repl.is<WireRef>() && repl.as<WireRef>().getNumUses() == 0) {
-        instr.def(0).replace(FatDynObjRef{nullref});
-        repl.as<WireRef>().getSingleDef()->replace(defW);
-        // knownBits.recomputeAt(defW);
-        // bitAlias.recomputeAt(defW);
-        ctx.getStore<Wire>().destroy(repl.as<WireRef>());
-      } else {
-        replaceUses(defW, repl);
-      }
+      replaceUses(defW, repl);
       deleteMatchedInstr(instr);
       return PAT_TRUE;
     }
@@ -1875,7 +1852,7 @@ private:
     }
     build.setInsertPoint(instr);
 
-    // instr.def(0).replace(FatDynObjRef<>{nullref});
+    instr.def(0).replace(FatDynObjRef<>{nullref});
     deleteMatchedInstr(instr);
     return PAT_TRUE;
   }
@@ -2842,6 +2819,8 @@ private:
 
     if (config.cse) {
       for (auto instr : Range{newInstrsV}.resolve(ctx)) {
+        if (TaggedIRef{instr}.get())
+          continue;
         cseMap.findOrInsertCFG(
             instr,
             CallableRef{this, &BindMethod<&InstCombinePass::cfgOldHook>::fv},
@@ -2871,8 +2850,10 @@ private:
     knownBits.clearCache();
     cseMap.clear();
 
-    auto range = StableHierBlockRange{proc.block()};
-    for (auto instr : Range{range}.earlyincr()) {
+    auto range = StableHierBlockRangeWithEnd{proc.block()};
+    for (auto instr : Range{range}.lateincr()) {
+      if (!instr)
+        continue;
       if (config.cse) {
         if (cseMap.findOrInsertCFG(
                 instr,
@@ -2882,8 +2863,7 @@ private:
                 },
                 [&](FatDynObjRef<InstrDefUse> old, FatDynObjRef<> new_) {
                   old->replaceAllUsesWith(new_);
-                },
-                true))
+                }))
           continue;
       }
 
@@ -2940,12 +2920,11 @@ public:
       worklist.erase(ref);
       cseMap.erase(ref);
 
-      for (auto def : ref.defs()) {
+      for (auto def : ref.defs())
         if (auto asWire = def->dyn_as<WireRef>()) {
           knownBits.replaceAt(asWire, nullref);
           bitAlias.replaceAt(asWire, nullref);
         }
-      }
     });
 
     cseMap.keepLoadStoreOrder = config.cseKeepLoadStoreOrder;
