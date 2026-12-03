@@ -941,22 +941,19 @@ FUNCTION_DEF %memoryTestLift:func, :block {
   meta.SELECT_MODULES_PASS map("regex": "Test")
   meta.LOWER_MEM_ACCESS_PASS
 
-  meta.INST_COMBINE_PASS
+  meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
   meta.LIFT_FLIP_FLOPS_PASS
   meta.LIFT_LATCHES_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
-  meta.INST_COMBINE_PASS
+  meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
   meta.TRIGGER_DEDUPE_PASS
 
   meta.PROCESS_LINEARIZE_PASS map("retainIODeps": "0", "retainInnerDeps": "0")
   meta.SSA_CONSTRUCT_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.INST_COMBINE_PASS
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS
 
   meta.ORDER_INSTRS_PASS map("assertNoCircularDeps": "1", "moveStoresBeforeLoads": "1")
   meta.SSA_CONSTRUCT_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.INST_COMBINE_PASS
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS
   meta.TRIGGER_DEDUPE_PASS
@@ -1413,7 +1410,6 @@ TEST_SCRIPT :string("test-memory-manyport"), :block {
   endmodule
   }])
   CALL %memoryTestSynth
-  INST_COMBINE_PASS map("liftMUX": "0")
   INST_COMBINE_PASS map("liftMUX": "0")
   meta.DUMP_PASS map("path": "dump2.dyno")
   ASSERT_EXISTS_PASS map("regex":

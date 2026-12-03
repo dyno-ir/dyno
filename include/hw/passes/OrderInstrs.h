@@ -202,7 +202,8 @@ private:
       if (storeOrderPass) {
         if (auto asLoad = instr.dyn_as<LoadIRef>()) {
           auto singleStore = asLoad.reg().iref().getSingleStore();
-          if (singleStore && singleStore.isOpc(HW_STORE)) {
+          if (singleStore && singleStore.isOpc(HW_STORE) &&
+              ctx.getCFG()[singleStore].blockRef() == block) {
             uses.emplace_back(singleStore.as<StoreIRef>().operand(1));
           }
         }

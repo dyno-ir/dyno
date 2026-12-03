@@ -163,7 +163,7 @@ public:
   FIELD(bool, simplifyYieldValues, true)                                       \
   FIELD(bool, inferLatches, false)                                             \
   FIELD(bool, cse, true)                                                       \
-  FIELD(bool, cseKeepLoadStoreOrder, true)                                     \
+  FIELD(bool, cseKeepLoadStoreOrder, false)                                    \
   /* should never have an effect on output IR. debugging only */               \
   FIELD(bool, debugClearCaches, false)
   CONFIG_STRUCT(CONFIG_STRUCT_LAMBDA)
@@ -2850,9 +2850,9 @@ private:
     knownBits.clearCache();
     cseMap.clear();
 
-    auto range = StableHierBlockRangeWithEnd{proc.block()};
-    for (auto instr : Range{range}.lateincr()) {
-      if (!instr)
+    Vec<ObjRef<Instr>> initialInstrs(Range{proc.block()});
+    for (auto instr : Range{initialInstrs}.resolve(ctx)) {
+      if (!ctx.getStore<Instr>().exists(instr))
         continue;
       if (config.cse) {
         if (cseMap.findOrInsertCFG(
