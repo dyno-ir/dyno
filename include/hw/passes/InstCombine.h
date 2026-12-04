@@ -2850,7 +2850,9 @@ private:
     knownBits.clearCache();
     cseMap.clear();
 
-    Vec<ObjRef<Instr>> initialInstrs(Range{proc.block()});
+    auto range = HierBlockRange{proc.block()};
+    Vec<ObjRef<Instr>> initialInstrs{Range{range}};
+
     for (auto instr : Range{initialInstrs}.resolve(ctx)) {
       if (!ctx.getStore<Instr>().exists(instr))
         continue;
