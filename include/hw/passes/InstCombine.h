@@ -28,6 +28,8 @@
 #include "hw/analysis/KnownBits.h"
 #include "hw/analysis/LoopbackAnalysis.h"
 #include "hw/analysis/RegisterValue.h"
+#include "hw/analysis/SCFTraversal.h"
+#include "hw/passes/CommonSubexpressionElimination.h"
 #include "hw/passes/FlipFlopInference.h"
 #include "op/IDs.h"
 #include "op/StructuredControlFlow.h"
@@ -40,6 +42,7 @@
 #include "support/MacroUtil.h"
 #include "support/Ranges.h"
 #include "support/SmallVec.h"
+#include "support/TemplateUtil.h"
 #include "support/Tuple.h"
 #include "support/Utility.h"
 #include <algorithm>
@@ -124,6 +127,8 @@ class InstCombinePass : public Pass<InstCombinePass> {
   DeriveBitsAnalysis deriveBits;
   LoopbackAnalysis loopbackAnalysis;
 
+  CSEDedupeMap cseMap;
+
 public:
   using TaggedIRef = CustomInstrRef<InstrRef, uint64_t>;
 
@@ -157,11 +162,18 @@ public:
   FIELD(bool, muxToBitwise, false)                                             \
   FIELD(bool, simplifyYieldValues, true)                                       \
   FIELD(bool, inferLatches, false)                                             \
+  FIELD(bool, cse, true)                                                       \
+  FIELD(bool, cseKeepLoadStoreOrder, false)                                    \
   /* should never have an effect on output IR. debugging only */               \
   FIELD(bool, debugClearCaches, false)
   CONFIG_STRUCT(CONFIG_STRUCT_LAMBDA)
 #undef CONFIG_STRUCT_LAMBDA
   Config config;
+
+  void cfgOldHook(InstrRef old, InstrRef new_) {
+    copyDebugInfo(old, new_);
+    deleteMatchedInstr(old);
+  }
 
 private:
   bool generated(HWInstrRef);
@@ -178,8 +190,11 @@ private:
   }
 
   void deleteMatchedInstr(InstrRef instr) {
-    TaggedIRef{instr}.get() = 1;
-    currentMatched.emplace_back(instr);
+    auto &slot = TaggedIRef{instr}.get();
+    if (!slot) {
+      slot = 1;
+      currentMatched.emplace_back(instr);
+    }
   }
 
   void recomputeAnalysesAtDef(FatDynObjRef<> ref) {
@@ -190,6 +205,47 @@ private:
     for (auto def : instr.defs())
       recomputeAnalysesAtDef(def->fat());
   }
+  void replaceUsesGeneric(FatDynObjRef<InstrDefUse> ref,
+                          FatDynObjRef<> newRef) {
+    switch (*ref.getType()) {
+    case *HW_WIRE:
+      return replaceUses(ref.as<WireRef>(), newRef.as<HWValue>());
+    case *HW_POINTER:
+      return replaceUses(ref.as<PointerRef>(), newRef.as<HWAddress>());
+    case *HW_REGISTER:
+      return replaceUses(ref.as<RegisterRef>(), newRef.as<RegisterRef>());
+    default:
+      dyno_unreachable("replace uses not implemented for type");
+    }
+  }
+
+  void replaceUsesWirePtr(FatDynObjRef<InstrDefUse> ref,
+                          FatDynObjRef<> newRef) {
+    size_t pos = currentReplaced.size();
+    ref->replaceAllUsesWith(newRef, [&](OperandRef ref) {
+      cseMap.erase(ref.instr());
+      currentReplaced.emplace_back(ref);
+    });
+
+    if (!config.cse)
+      return;
+
+    SmallVec<InstrRef, 8> replacedInstrs;
+    for (auto operand : Range{currentReplaced}.subrange(pos))
+      replacedInstrs.emplace_back(operand.instr());
+
+    for (auto instr : replacedInstrs) {
+      if (TaggedIRef{instr}.get())
+        continue;
+      recomputeAnalysesAtDefs(instr);
+      cseMap.findOrInsertCFG(
+          instr,
+          CallableRef{this, &BindMethod<&InstCombinePass::cfgOldHook>::fv},
+          CallableRef{this,
+                      &BindMethod<&InstCombinePass::replaceUsesGeneric>::fv},
+          true);
+    }
+  }
 
   void replaceUses(WireRef wire, HWValue newVal) {
     // todo: if we always defer this until new instr is done we can possibly
@@ -199,38 +255,36 @@ private:
     knownBits.replaceAt(wire, newVal);
     bitAlias.replaceAt(wire, newVal);
 
-    size_t pos = currentReplaced.size();
-    wire.replaceAllUsesWith(
-        newVal, [&](OperandRef ref) { currentReplaced.emplace_back(ref); });
-
-    for (size_t i = pos; i < currentReplaced.size(); i++)
-      recomputeAnalysesAtDefs(currentReplaced[i].instr());
+    replaceUsesWirePtr(wire, newVal);
   }
   void replaceUses(RegisterRef oldR, RegisterRef newR) {
     auto &regNameInfo = ctx.getCtx<HWDialectContext>().regNameInfo;
     regNameInfo.copyNames(oldR, newR);
-    oldR.replaceAllUsesWith(newR);
+    oldR.replaceAllUsesWith(newR,
+                            [&](OperandRef ref) { cseMap.erase(ref.instr()); });
   }
   void replaceUses(PointerRef pointer, HWAddress newVal) {
-    size_t pos = currentReplaced.size();
-    pointer.replaceAllUsesWith(
-        newVal, [&](OperandRef ref) { currentReplaced.emplace_back(ref); });
-    for (size_t i = pos; i < currentReplaced.size(); i++)
-      recomputeAnalysesAtDefs(currentReplaced[i].instr());
+    replaceUsesWirePtr(pointer, newVal);
   }
 #define replaceAllUsesWith static_assert(0, "use this->replaceUses")
 
   void replaceUse(OperandRef ref, HWValue newVal) {
-
     assert(newVal.getNumBits() == ref->as<HWValue>().getNumBits());
     if (auto asWire = ref->dyn_as<WireRef>()) {
       knownBits.replaceAt(asWire, newVal);
       bitAlias.replaceAt(asWire, newVal);
     }
+    cseMap.erase(ref.instr());
+
     ref.replace(newVal);
     currentReplaced.emplace_back(ref);
 
     recomputeAnalysesAtDefs(ref.instr());
+  }
+
+  void copyDebugInfo(ObjRef<Instr> old, ObjRef<Instr> new_) {
+    ctx.getCtx<CoreDialectContext>().instrSourceLocInfo.copyDebugInfo(old,
+                                                                      new_);
   }
 
   OperandRef getLoopbackVal(LoopbackFrag &frag) {
@@ -1151,7 +1205,7 @@ private:
       build.buildInstrRaw(opc, 2).addRef(outWire).other().addRef(newVal);
     }
 
-    // instr.def(0).replace(FatDynObjRef<>{nullref});
+    instr.def(0).replace(FatDynObjRef<>{nullref});
     deleteMatchedInstr(instr);
     return PAT_TRUE;
   }
@@ -1526,7 +1580,6 @@ private:
     // already (return false if it does) and else build it. Currently doing all
     // the compares manually. Maybe implement this w/ DSL or continuous CSE (
     // build abstract instructions and check if equal to actual) in the future.
-
     auto defW = instr.def(0)->as<WireRef>();
     auto aliases = bitAlias.getReprAliases(defW);
     assert(aliases.frags.size() != 0);
@@ -1560,17 +1613,7 @@ private:
       auto repl = operandEqualsFrag(defW, frag);
       if (!repl)
         return false;
-      // keep old wire to avoid sorting all uses
-      // todo: do this properly with builder def arg
-      if (repl.is<WireRef>() && repl.as<WireRef>().getNumUses() == 0) {
-        instr.def(0).replace(FatDynObjRef{nullref});
-        repl.as<WireRef>().getSingleDef()->replace(defW);
-        knownBits.recomputeAt(defW);
-        bitAlias.recomputeAt(defW);
-        ctx.getStore<Wire>().destroy(repl.as<WireRef>());
-      } else {
-        replaceUses(defW, repl);
-      }
+      replaceUses(defW, repl);
       deleteMatchedInstr(instr);
       return PAT_TRUE;
     }
@@ -1638,6 +1681,7 @@ private:
     auto ib = build.buildInstrRaw(HW_CONCAT, 1 + aliases.frags.size());
     build.setInsertPoint(ib.instr());
     ib.addRef(instr.def(0)->as<WireRef>()).other();
+    instr.def(0).replace(FatDynObjRef{nullref});
     ib.addRefs(operands);
     deleteMatchedInstr(instr);
     return PAT_TRUE;
@@ -1808,7 +1852,7 @@ private:
     }
     build.setInsertPoint(instr);
 
-    // instr.def(0).replace(FatDynObjRef<>{nullref});
+    instr.def(0).replace(FatDynObjRef<>{nullref});
     deleteMatchedInstr(instr);
     return PAT_TRUE;
   }
@@ -1981,6 +2025,8 @@ private:
 
     // todo: steal slot mechanism
     ibuild.addRef(oldDefW);
+    root.def(0).replace(FatDynObjRef{nullref});
+
     ibuild.other();
     for (auto operand : operands)
       ibuild.addRef(operand);
@@ -2119,6 +2165,7 @@ private:
         use.replace(asRegRef);
         if (inverse)
           inverseUse(use);
+        cseMap.erase(use.instr());
         currentReplaced.emplace_back(use);
       }
     } else if (auto asConstRef = ref.dyn_as<ConstantRef>()) {
@@ -2653,6 +2700,8 @@ private:
     return PAT_BOOL(generated(instr));
   }
 
+#undef replaceAllUsesWith
+
   void newInstrHook(InstrRef ref) {
     for (auto def : ref.defs()) {
       switch (*def->fat().getType()) {
@@ -2677,8 +2726,7 @@ private:
 
   void oldInstrHook(InstrRef old, ArrayRef<ObjRef<Instr>> newInstrs) {
     for (auto newInstr : newInstrs)
-      ctx.getCtx<CoreDialectContext>().instrSourceLocInfo.copyDebugInfo(
-          old, newInstr);
+      copyDebugInfo(old, newInstr);
     HWInstrBuilder build{ctx};
     if (TaggedIRef{old}.get()) {
       for (auto op : old) {
@@ -2703,15 +2751,13 @@ private:
             if (!TaggedIRef{defI}.get() && defI.getNumDefs() == 1)
               deleteMatchedInstr(defI);
           }
-          op.replace(FatDynObjRef<>{nullref});
         }
 
         if (op.isDef() && Operand::isDefUseOperand(op->thin())) {
           if (op->as<FatDynObjRef<InstrDefUse>>()->getNumDefs() != 1)
             // else we keep and let it be destroyed with the instr
             op.replace(FatDynObjRef<>{nullref});
-        } else
-          op.replace(FatDynObjRef<>{nullref});
+        }
       }
       build.destroyInstr(old);
     } else {
@@ -2768,10 +2814,25 @@ private:
 
     SmallVec<ObjRef<Instr>, 16> newInstrsV(
         Range{worklist.begin() + lastWorklistSize, worklist.end()});
+    for (auto instr : Range{newInstrsV}.resolve(ctx))
+      assert(!Range{currentMatched}.find_idx(instr) && "deleting old version");
+
+    if (config.cse) {
+      for (auto instr : Range{newInstrsV}.resolve(ctx)) {
+        if (TaggedIRef{instr}.get())
+          continue;
+        cseMap.findOrInsertCFG(
+            instr,
+            CallableRef{this, &BindMethod<&InstCombinePass::cfgOldHook>::fv},
+            CallableRef{this,
+                        &BindMethod<&InstCombinePass::replaceUsesGeneric>::fv},
+            true);
+      }
+    }
 
     for (size_t i = 0; i < currentMatched.size(); i++) {
-      assert(ctx.getStore<Instr>().exists(currentMatched[i]));
-      oldInstrHook(currentMatched[i], newInstrsV);
+      if (ctx.getStore<Instr>().exists(currentMatched[i]))
+        oldInstrHook(currentMatched[i], newInstrsV);
     }
     for (auto operand : currentReplaced) {
       if (ctx.getStore<Instr>().exists(operand.instr()))
@@ -2787,9 +2848,30 @@ private:
     worklist.clear();
     bitAlias.clearCache();
     knownBits.clearCache();
+    cseMap.clear();
 
-    for (auto instr : HierBlockRange{proc.block()})
+    auto range = HierBlockRange{proc.block()};
+    Vec<ObjRef<Instr>> initialInstrs{Range{range}};
+
+    for (auto instr : Range{initialInstrs}.resolve(ctx)) {
+      if (!ctx.getStore<Instr>().exists(instr))
+        continue;
+      if (config.cse) {
+        if (cseMap.findOrInsertCFG(
+                instr,
+                [&](InstrRef old, InstrRef new_) {
+                  copyDebugInfo(old, new_);
+                  HWInstrBuilder{ctx}.destroyInstr(old);
+                },
+                [&](FatDynObjRef<InstrDefUse> old, FatDynObjRef<> new_) {
+                  old->replaceAllUsesWith(new_);
+                }))
+          continue;
+      }
+
       worklist.emplace_back(instr);
+    }
+
     while (!worklist.empty()) {
       auto instr = worklist.pop_back_val();
       runOnInstr(instr);
@@ -2812,14 +2894,6 @@ private:
   void runOnModule(ModuleIRef mod) {
     for (auto proc : mod.procs<StableBlockIterator>().earlyincr())
       runOnProcess(proc);
-  }
-
-  void destroyMarkedInstrs() {
-    HWInstrBuilder build{ctx};
-    for (auto instr : ctx.getStore<Instr>()) {
-      if (TaggedIRef{instr}.get())
-        assert(0);
-    }
   }
 
 public:
@@ -2846,20 +2920,36 @@ public:
     });
     ctx.getStore<Instr>().destroyHooks.emplace_back([&](InstrRef ref) {
       worklist.erase(ref);
+      cseMap.erase(ref);
 
-      for (auto def : ref.defs()) {
+      for (auto def : ref.defs())
         if (auto asWire = def->dyn_as<WireRef>()) {
           knownBits.replaceAt(asWire, nullref);
           bitAlias.replaceAt(asWire, nullref);
         }
-      }
     });
+
+    cseMap.keepLoadStoreOrder = config.cseKeepLoadStoreOrder;
+    if (config.cse)
+      enableNumbering();
 
     runFunc();
 
     ctx.getStore<Instr>().createHooks.pop_back();
     ctx.getStore<Instr>().destroyHooks.pop_back();
-    destroyMarkedInstrs();
+
+    if (config.cse)
+      ctx.getCFG().numbering.reset();
+
+    for (auto instr : ctx.getStore<Instr>())
+      assert(!TaggedIRef{instr}.get());
+  }
+
+  void enableNumbering() {
+    ctx.getCFG().numbering.emplace(ctx.getStore<Instr>().numIDs());
+    for (auto block : ctx.getStore<Block>()) {
+      ctx.getCFG().numbering->renumber(block);
+    }
   }
 
   void run() {
@@ -2935,9 +3025,9 @@ public:
 public:
   explicit InstCombinePass(Context &ctx)
       : ctx(ctx), cbuild(ConstantBuilder{ctx.getStore<Constant>()}),
-        knownBits(ctx), bitAlias(ctx), deriveBits(ctx), loopbackAnalysis(ctx) {}
+        knownBits(ctx), bitAlias(ctx), deriveBits(ctx), loopbackAnalysis(ctx),
+        cseMap(ctx) {}
   static InstCombinePass make(Context &ctx) { return InstCombinePass{ctx}; }
-#undef replaceAllUsesWith
 };
 
 }; // namespace dyno

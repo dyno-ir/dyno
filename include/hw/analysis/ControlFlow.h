@@ -13,7 +13,8 @@ class ControlFlowAnalysis {
   Context &ctx;
 
 public:
-  template <typename T, typename U> static auto findFirstShared(Range<T> a, Range<U> b) {
+  template <typename T, typename U>
+  static auto findFirstShared(Range<T> a, Range<U> b) {
     // todo binary search
     auto itA = a.end() - 1;
     auto itB = b.end() - 1;
@@ -72,7 +73,10 @@ public:
   }
 
   std::tuple<BlockRef, InstrRef, InstrRef>
-  findSharedParentBlockAndInstrs(BlockRef instrBl, BlockRef otherBl) {
+  findSharedParentBlockAndInstrs(InstrRef instr, InstrRef other) {
+    BlockRef instrBl = ctx.getCFG()[instr].blockRef();
+    BlockRef otherBl = ctx.getCFG()[other].blockRef();
+
     assert(otherBl != instrBl);
 
     auto instrStack = buildDepStack(instrBl);
@@ -84,8 +88,12 @@ public:
 
     BlockRef block = ctx.resolve(otherStack[otherIdx]);
 
-    auto instrI = ctx.resolve(instrStack[instrIdx - 1]).defI();
-    auto otherI = ctx.resolve(otherStack[otherIdx - 1]).defI();
+    auto instrI =
+        instrIdx ? ctx.resolve(instrStack[instrIdx - 1]).defI() : instr;
+    auto otherI =
+        otherIdx ? ctx.resolve(otherStack[otherIdx - 1]).defI() : other;
+
+    assert(ctx.getCFG()[instrI].blockRef() == ctx.getCFG()[otherI].blockRef());
 
     if (block.defI().isOpc(OP_SWITCH)) {
       return {HWInstrRef{block.defI()}.parentBlock(ctx), block.defI(),

@@ -16,8 +16,11 @@ static void appendCopy(SmallVecImpl<FatDynObjRef<>> &list,
 }
 static void copyOperands(InstrBuilder &build, InstrRef::iterator begin,
                          InstrRef::iterator end) {
-  for (auto it = begin; it != end; it++)
+  for (auto it = begin; it != end; it++) {
     build.addRef((*it)->fat());
+    if ((*it).isDef())
+      (*it).replace(FatDynObjRef<>{nullref});
+  }
 }
 static void copyOperands(InstrBuilder &build, FatDynObjRef<> *begin,
                          FatDynObjRef<> *end) {

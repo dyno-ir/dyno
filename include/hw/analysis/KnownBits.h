@@ -563,7 +563,7 @@ public:
 };
 
 class DeriveBitsAnalysis {
-  Context &ctx;
+  Context &ctx [[maybe_unused]];
   SmallVec<std::pair<WireRef, BigInt>, 16> stack;
   struct Change {
     BigInt bigInt;
@@ -582,8 +582,7 @@ public:
     stack.emplace_back(wire, ref);
 
     while (!stack.empty()) {
-      auto [obj, bigInt] = stack.pop_back_val();
-      auto curWire = ctx.resolve(obj);
+      auto [curWire, bigInt] = stack.pop_back_val();
       assert(curWire.getNumBits() == bigInt.getNumBits());
 
       auto instr = curWire.getDefI();

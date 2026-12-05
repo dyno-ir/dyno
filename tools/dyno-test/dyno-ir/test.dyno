@@ -478,8 +478,7 @@ TEST_CASE :string("flip-flop-inference-rst-clk-en"), :block, :block, :block {
   }
 }{
   meta.FLIP_FLOP_INFERENCE_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
-  meta.INST_COMBINE_PASS
+  meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "false")
 }
 
 
@@ -839,36 +838,36 @@ TEST_CASE :string("test-reg-split"), :block, :block, :block {
       hw.LOAD %w1:wire(2), %r1
       op.ZEXT %w2:wire(32), %w1
       op.TRUNC %w63:wire(1), %w0
-      hw.SPLICE %w64:wire(1), %w0, #32'd1
-      hw.SPLICE %w65:wire(1), %w0, #32'd2
-      hw.SPLICE %w66:wire(1), %w0, #32'd3
+      hw.SPLICE %w54:wire(1), %w0, #32'd1
+      hw.SPLICE %w57:wire(1), %w0, #32'd2
+      hw.SPLICE %w60:wire(1), %w0, #32'd3
       op.TRUNC %w67:wire(1), %w1
-      op.NOT %w5:wire(1), %w67
+      op.NOT %w45:wire(1), %w67
       hw.SPLICE %w70:wire(1), %w1, #32'd1
       op.NOT %w49:wire(1), %w70
       op.AND %w6:wire(1), %w67, %w70
-      op.AND %w72:wire(1), %w5, %w70
-      op.AND %w69:wire(1), %w49, %w67
-      op.OR %w73:wire(1), %w67, %w70
-      op.NOT %w68:wire(1), %w73
-      hw.ONEHOT_MUX %w75:wire(1), %w69, %w64, %w6, %w66, %w72, %w65, %w68, %w63
-      hw.STORE %w75, %r3
+      op.AND %w56:wire(1), %w45, %w70
+      op.AND %w5:wire(1), %w49, %w67
+      op.OR %w59:wire(1), %w67, %w70
+      op.NOT %w68:wire(1), %w59
+      hw.ONEHOT_MUX %w69:wire(1), %w56, %w57, %w68, %w63, %w6, %w60, %w5, %w54
+      hw.STORE %w69, %r3
       hw.LOAD %w4:wire(1), %r2
-      op.OR %w51:wire(1), %w4, %w75
-      op.NOT %w3:wire(1), %w51
+      op.OR %w51:wire(1), %w4, %w69
+      op.NOT %w53:wire(1), %w51
       op.NOT %w40:wire(32), %w2
       op.TRUNC %w42:wire(1), %w40
       hw.SPLICE %w44:wire(1), %w40, #32'd1
       op.AND %w46:wire(1), %w42, %w70
       op.AND %w47:wire(1), %w44, %w67
       op.AND %w48:wire(1), %w42, %w44
-      hw.LOAD %w60:wire(1), %r0
-      hw.FLIP_FLOP %w50:wire(1), %w60, %w3, %w48
-      hw.FLIP_FLOP %w43:wire(1), %w60, %w3, %w47
-      hw.FLIP_FLOP %w45:wire(1), %w60, %w3, %w46
-      hw.FLIP_FLOP %w41:wire(1), %w60, %w3, %w6
-      hw.CONCAT %w57:wire(4), %w41, %w45, %w43, %w50
-      hw.STORE %w57, %r4
+      hw.LOAD %w71:wire(1), %r0
+      hw.FLIP_FLOP %w7:wire(1), %w71, %w53, %w48
+      hw.FLIP_FLOP %w3:wire(1), %w71, %w53, %w47
+      hw.FLIP_FLOP %w72:wire(1), %w71, %w53, %w46
+      hw.FLIP_FLOP %w73:wire(1), %w71, %w53, %w6
+      hw.CONCAT %w43:wire(4), %w73, %w72, %w3, %w7
+      hw.STORE %w43, %r4
     }
   }
 }{
@@ -942,22 +941,19 @@ FUNCTION_DEF %memoryTestLift:func, :block {
   meta.SELECT_MODULES_PASS map("regex": "Test")
   meta.LOWER_MEM_ACCESS_PASS
 
-  meta.INST_COMBINE_PASS
+  meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
   meta.LIFT_FLIP_FLOPS_PASS
   meta.LIFT_LATCHES_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
-  meta.INST_COMBINE_PASS
+  meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
   meta.TRIGGER_DEDUPE_PASS
 
   meta.PROCESS_LINEARIZE_PASS map("retainIODeps": "0", "retainInnerDeps": "0")
   meta.SSA_CONSTRUCT_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.INST_COMBINE_PASS
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS
 
   meta.ORDER_INSTRS_PASS map("assertNoCircularDeps": "1", "moveStoresBeforeLoads": "1")
   meta.SSA_CONSTRUCT_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.INST_COMBINE_PASS
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS
   meta.TRIGGER_DEDUPE_PASS
@@ -1414,7 +1410,6 @@ TEST_SCRIPT :string("test-memory-manyport"), :block {
   endmodule
   }])
   CALL %memoryTestSynth
-  INST_COMBINE_PASS map("liftMUX": "0")
   INST_COMBINE_PASS map("liftMUX": "0")
   meta.DUMP_PASS map("path": "dump2.dyno")
   ASSERT_EXISTS_PASS map("regex":

@@ -29,7 +29,7 @@ public:
           ctx.getCtx<dyno::HWDialectContext>().regTypeInfo.getType(ctx, reg);
       switch (type.typeID()) {
       case dyno::TypeDialectTypeID::ARRAY: {
-        auto asArray = ctx.resolve(type).as<dyno::ArrayTypeRef>();
+        auto asArray = type.as<dyno::ArrayTypeRef>();
         auto len = asArray->len.as<dyno::ConstantRef>().getExactVal();
         auto start = asArray->start
                          ? asArray->start.as<dyno::ConstantRef>().getExactVal()
@@ -62,7 +62,7 @@ public:
           ctx.getCtx<dyno::HWDialectContext>().regTypeInfo.getType(ctx, reg);
       switch (type.typeID()) {
       case dyno::TypeDialectTypeID::ARRAY: {
-        auto asArray = ctx.resolve(type).as<dyno::ArrayTypeRef>();
+        auto asArray = type.as<dyno::ArrayTypeRef>();
         auto len = asArray->len.as<dyno::ConstantRef>().getExactVal();
         auto start = asArray->start
                          ? asArray->start.as<dyno::ConstantRef>().getExactVal()

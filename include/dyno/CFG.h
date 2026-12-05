@@ -4,7 +4,9 @@
 #include "dyno/NewDeleteObjStore.h"
 #include "dyno/Obj.h"
 #include "dyno/ObjMap.h"
+#include "support/Debug.h"
 #include "support/RTTI.h"
+#include "support/TempBind.h"
 #include <cassert>
 
 namespace dyno {
@@ -61,12 +63,13 @@ private:
 
 public:
   void renumber(BlockRef block);
-  void insert(InstrRef instr, BlockRef_iterator_base it);
+  void insert(BlockRef_iterator_base it);
   void replace(InstrRef oldI, InstrRef newI);
   uint64_t operator[](ObjRef<Instr> instr) const {
     return numbers[instr.getObjID() + 1];
   }
   uint64_t get(InstrRef instr) { return numbers[instr.getObjID() + 1]; }
+  explicit InstrNumbering(uint32_t numIDs) : numbers(numIDs + 1) {}
 };
 
 class CFG {
@@ -114,6 +117,7 @@ public:
   BlockRef_iterator_base(nullref_t) : block(nullptr) {}
   BlockRef_iterator_base() = default;
   BlockRef_iterator_base(BlockRef block, uint32_t pos);
+  BlockRef_iterator_base(Block *block, uint32_t pos) : block(block), pos(pos) {}
 
   value_type &operator*() const { return entry().ref; }
   pointer operator->() const { return &entry().ref; }
@@ -136,13 +140,14 @@ public:
   }
 
   void replace(InstrRef ref) {
+    auto oldI = instr();
     auto &lval = cfg().map.get_ensure(ref);
     lval = cfg().map[entry().ref];
     cfg().map[entry().ref] = CFG::Node{nullref, 0};
     entry().ref = ref;
 
     if (cfg().numbering)
-      cfg().numbering->replace(instr(), ref);
+      cfg().numbering->replace(oldI, ref);
   }
 
   void insertPrev(InstrRef ref) {
@@ -157,7 +162,8 @@ public:
     cfgMapEntry.blockPos = newID;
 
     if (cfg().numbering)
-      cfg().numbering->insert(ref, *this);
+      cfg().numbering->insert(
+          BlockRef_iterator_base{block, block->instrs.size() - 1});
   }
 
   auto blockRef() const;
@@ -372,31 +378,46 @@ template <bool Ordered> bool BlockRef_iterator<Ordered>::isEnd() const {
 
 inline void InstrNumbering::renumber(BlockRef block) {
   for (auto [i, instr] : Range{block}.enumerate()) {
-    numbers[instr.getObjID()] = i * defaultInterval;
+    numbers[instr.getObjID() + 1] = i * defaultInterval;
   }
 }
 
-inline void InstrNumbering::insert(InstrRef instr, BlockRef_iterator_base it) {
+inline void InstrNumbering::insert(BlockRef_iterator_base it) {
+  auto instr = *it;
+  auto block = it.blockRef();
+
   numbers.resize_safe(std::max(instr.getObjID() + 2, numbers.size()));
-
   auto itO = BlockRef_iterator<true>(it);
-  auto prev = std::prev(itO).instr();
-  auto next = std::next(itO).instr();
+  auto nextIt = std::next(itO);
 
-  if (it == it.blockRef().end()) [[likely]] {
+  if (it == it.blockRef().begin()) [[unlikely]] {
+    numbers[instr.getObjID() + 1] = 0;
+    if (block.size() != 1)
+      insert(nextIt);
+    return;
+  }
+
+  auto prev = std::prev(itO).instr();
+
+  if (nextIt == block.end()) [[likely]] {
     numbers[instr.getObjID() + 1] =
         numbers[prev.getObjID() + 1] + defaultInterval;
     return;
   }
+  auto next = *nextIt;
 
-  uint64_t carry = 0;
-  uint64_t mean = __builtin_add_overflow(numbers[next.getObjID() + 1],
-                                         numbers[prev.getObjID() + 1], &carry);
+  auto prevNum = numbers[prev.getObjID() + 1];
+  auto nextNum = numbers[next.getObjID() + 1];
+  assert(nextNum > prevNum);
+
+  uint64_t mean;
+  bool carry = __builtin_add_overflow(nextNum, prevNum, &mean);
   mean = (mean >> 1) + (carry ? bit_mask_msb<uint64_t>() : 0);
 
   if (mean == numbers[prev.getObjID() + 1]) [[unlikely]] {
     renumber(it.blockRef());
   } else {
+    assert(mean > prevNum && mean < nextNum);
     numbers[instr.getObjID() + 1] = mean;
   }
 }
@@ -406,6 +427,7 @@ inline void InstrNumbering::replace(InstrRef oldI, InstrRef newI) {
 
   assert(newI != nullref);
   numbers[newI.getObjID() + 1] = numbers[oldI.getObjID() + 1];
+  DYNO_DBG_RUN(numbers[oldI.getObjID() + 1] = 0);
 }
 
 } // namespace dyno

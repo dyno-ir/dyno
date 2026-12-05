@@ -531,17 +531,20 @@ public:
     refs.downsize(numDefs);
   }
 
-  template <std::invocable<OperandRef> Callback>
+  template <typename Callback>
   void replaceAllUsesWithRaw(FatDynObjRef<> newRef, Callback &&func) {
     if (Operand::isDefUseOperand(newRef)) {
       auto &other = *reinterpret_cast<InstrDefUse *>(newRef.getPtr());
       assert(&other != this);
       for (OperandRef use : uses()) {
-        func(use);
+        func(use, [&]() {
+          use->emplace(newRef);
+          other.insertUse(use);
+        });
       }
     } else {
       for (OperandRef use : uses()) {
-        func(use);
+        func(use, [&]() { use->emplace(newRef); });
       }
     }
     refs.downsize(numDefs);
