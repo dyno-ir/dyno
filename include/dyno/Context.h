@@ -274,6 +274,11 @@ public:
   // slow destroy
   void destroy(FatDynObjRef<> ref) { destroyers[ref](ref); }
 
+  template <IsAnyFatRef T> T resolve(T ref) {
+    static_assert(!IsAnyFatRef<T>, "resolve called on already resolved ref");
+    return ref;
+  }
+
   template <typename T> ObjTraits<T>::FatRefT resolve(ObjRef<T> ref) {
     return getStore<T>().resolve(ref);
   }
@@ -325,6 +330,8 @@ public:
 
   // destroy defs, removes others from instrDef use if tracked
   void destroyInstr(InstrRef instr) {
+    getStore<Instr>()._call_destroy_hooks(instr);
+
     for (auto oref : instr.defs()) {
       auto obj = oref->fat();
       if (Operand::isDefUseOperand(obj)) {
@@ -339,7 +346,7 @@ public:
     if (getCtx<CoreDialectContext>().cfg.contains(instr))
       getCtx<CoreDialectContext>().cfg[instr].erase();
     instr.destroyOthers();
-    getStore<Instr>().destroy(instr);
+    getStore<Instr>()._destroy_no_hook(instr);
   }
 };
 

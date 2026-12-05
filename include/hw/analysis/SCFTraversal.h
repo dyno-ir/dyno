@@ -62,4 +62,9 @@ inline SmallVec<BlockRef, 16> getSCFBlocksPreorder(BlockRef block) {
   return rv;
 }
 
+inline void forNestedBlocks(BlockRef block,
+                            std::invocable<BlockRef> auto func) {
+  traverseSCFPreorder([](InstrRef) {}, func, block);
+}
+
 }; // namespace dyno

@@ -36,7 +36,11 @@ public:
   }
   template <std::invocable<OperandRef> Callback>
   void replaceAllUsesWith(FatDynObjRef<> newRef, Callback &&func) {
-    self().replaceAllUsesWith(newRef, std::move(func));
+    self().replaceAllUsesWith(newRef, std::forward<Callback>(func));
+  }
+  template<typename Callback>
+  void replaceAllUsesWithRaw(FatDynObjRef<> newRef, Callback &&func) {
+    self().replaceAllUsesWithRaw(newRef, std::forward<Callback>(func));
   }
 };
 

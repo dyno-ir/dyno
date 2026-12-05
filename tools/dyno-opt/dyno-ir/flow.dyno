@@ -13,15 +13,14 @@ EXPORT :symbol("flow_completeFlowFPGA_tgt_specific"), %completeFlowFPGA_tgt_spec
 FUNCTION_DEF %earlyCanonFlow:func, :block {
   // preprocessing, inlining
   meta.FUNCTION_INLINE_PASS
-  meta.INST_COMBINE_PASS
+  meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
   meta.MODULE_INLINE_PASS
   meta.EVAL_INIT_PROCS_PASS
   meta.REMOVE_INIT_PROCS_PASS
   meta.TRIGGER_DEDUPE_PASS
 
   // early dedupe/simplification
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS map("differentBlocks": "0", "keepLoadStoreOrder": "1")
-  meta.INST_COMBINE_PASS
+  meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
 
   // process fusion & ssa construction
   meta.SEQ_TO_COMB_PASS
@@ -31,17 +30,16 @@ FUNCTION_DEF %earlyCanonFlow:func, :block {
   meta.SSA_CONSTRUCT_PASS map("lowerAllDynamic": "0")
   meta.SSA_CONSTRUCT_PASS map("lowerAllDynamic": "0", "mode": "DEFERRED")
 
-  meta.INST_COMBINE_PASS
+  meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
   meta.LOAD_COALESCE_PASS
-  meta.INST_COMBINE_PASS
+  meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
 
   // canonicalize
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS map("differentBlocks": "1", "keepLoadStoreOrder": "1")
   meta.ORDER_INSTRS_PASS map("assertNoCircularDeps": "1", "moveStoresBeforeLoads": "0")
-  meta.INST_COMBINE_PASS
+  meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
-  meta.INST_COMBINE_PASS
+  meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
   meta.LOOP_SIMPLIFY_PASS
 }
 
@@ -52,7 +50,7 @@ FUNCTION_DEF %synthCanonicalize:func, :block {
 
   // SSA construct dynamically accesses regs
   // (do this after unrolling loops so we better know access bounds)
-  meta.INST_COMBINE_PASS
+  meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
   meta.CHECK_PASS map("noLoops": "1")
   meta.SSA_CONSTRUCT_PASS
   meta.SSA_CONSTRUCT_PASS map("mode": "DEFERRED")
@@ -61,7 +59,6 @@ FUNCTION_DEF %synthCanonicalize:func, :block {
   meta.SSA_CONSTRUCT_PASS
   meta.LOAD_COALESCE_PASS
   meta.INST_COMBINE_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS map("differentBlocks": "1")
   meta.ORDER_INSTRS_PASS map("assertNoCircularDeps": "1", "moveStoresBeforeLoads": "0")
   meta.INST_COMBINE_PASS
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
@@ -83,7 +80,6 @@ FUNCTION_DEF %synthCanonicalize:func, :block {
     "lowerOneHotMux"         : "0",
   )
   meta.INST_COMBINE_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.ORDER_INSTRS_PASS map("assertNoCircularDeps": "1", "moveStoresBeforeLoads": "0")
   meta.CHECK_PASS
 }
@@ -98,7 +94,7 @@ FUNCTION_DEF %synthEarlyOpt:func, :block {
   meta.EARLY_SHARE_PASS map("opToShare": "hw.SPLICE", "checkAllPairs": "1")
   meta.EARLY_SHARE_PASS map("opToShare": "hw.INSERT", "checkAllPairs": "1")
 
-  meta.INST_COMBINE_PASS
+  meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
   meta.SSA_CONSTRUCT_PASS
   meta.INST_COMBINE_PASS
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
@@ -109,7 +105,6 @@ FUNCTION_DEF %synthEarlyOpt:func, :block {
   meta.SSA_CONSTRUCT_PASS
   meta.LOAD_COALESCE_PASS
   meta.INST_COMBINE_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.ORDER_INSTRS_PASS map("assertNoCircularDeps": "1", "moveStoresBeforeLoads": "1")
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
   meta.CHECK_PASS
@@ -123,36 +118,33 @@ FUNCTION_DEF %synthLowerControlFlow:func, :block {
   meta.CHECK_PASS
   meta.SSA_CONSTRUCT_PASS
   meta.LOAD_COALESCE_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.INST_COMBINE_PASS
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
 
   // optimize, share
   meta.INST_COMBINE_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.FUZZY_CSE_PASS
   meta.ORDER_INSTRS_PASS map("moveStoresBeforeLoads": "1")
   meta.INST_COMBINE_PASS
   meta.SSA_CONSTRUCT_PASS
-  meta.INST_COMBINE_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.INST_COMBINE_PASS
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
 }
 
 FUNCTION_DEF %synthMemoryFFMuxHandling:func, :block {
   // memory inference
+  meta.DUMP_PASS map("path": "pre_meminfer.dyno")
   meta.SIMPLE_MEMORY_INFERENCE_PASS
   // now we care about load store order again
   meta.ORDER_INSTRS_PASS map("assertNoCircularDeps": "1")
+  meta.DUMP_PASS map("path": "post_meminfer.dyno")
+
 
   meta.INST_COMBINE_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
 
   // flatten MUX trees
   meta.MUX_TREE_FLATTEN_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.FUZZY_CSE_PASS map("minSharedBitsForMerge": "1", "maxSharedBitsForMerge": "1", "opToShare": "op.AND")
   meta.ORDER_INSTRS_PASS map("assertNoCircularDeps": "1")
   meta.INST_COMBINE_PASS
@@ -176,12 +168,10 @@ FUNCTION_DEF %synthMemoryFFMuxHandling:func, :block {
 
   // lift MUXs up the dep chain for reg partition
   // (s.t. regs with e.g. concat input can be split)
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
 
   meta.INST_COMBINE_PASS
   // dedicated pass to avoid squared behavior in instcombine
   meta.MUX_TREE_FLATTEN_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
 
   meta.INST_COMBINE_PASS map("muxToOneHotMux": "1")
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
@@ -193,18 +183,19 @@ FUNCTION_DEF %synthMemoryFFMuxHandling:func, :block {
   meta.INST_COMBINE_PASS map("muxToOneHotMux": "1")
   meta.FLIP_FLOP_INFERENCE_PASS
   meta.TRIGGER_DEDUPE_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
-  meta.INST_COMBINE_PASS map("muxToOneHotMux": "1")
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.INST_COMBINE_PASS map("muxToOneHotMux": "1", "findFlipFlopEnables": "0", "findFlipFlopSyncResets": "1", "inferLatches": "1")
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS
 }
 
 FUNCTION_DEF %synthLowerMemoryFF:func, :block {
   // map memories
+  meta.DUMP_PASS map("path": "pre_memmap_dump.dyno")
+
   meta.MEMORY_MAPPING_PASS
   // fix up possible wire forward references after mem map
+  meta.DUMP_PASS map("path": "post_memmap.dyno")
   meta.NETLIST_TO_PROC_PASS
+
 
   // lower unmapped memories back to load/store (todo: lower before en)
   meta.LOWER_MEM_ACCESS_PASS
@@ -224,7 +215,6 @@ FUNCTION_DEF %synthLowerMemoryFF:func, :block {
     "lowerExtract"           : "1",
     "lowerOneHotMux"         : "0",
   )
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   // and map flip flops. Canon to lifted MUXs temporarily to aid ff inference,
   // easier to see MUX loopback path is only used by MUX itself that wayz
   meta.INST_COMBINE_PASS map("muxToOneHotMux": "1", "liftMUX": "1")
@@ -234,12 +224,11 @@ FUNCTION_DEF %synthLowerMemoryFF:func, :block {
   meta.CHECK_PASS
 
   meta.INST_COMBINE_PASS map("muxToOneHotMux": "1", "muxToBitwise": "1")
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
-  meta.INST_COMBINE_PASS map("muxToOneHotMux": "1", "muxToBitwise": "1")
   // can't keep named here, have to opt out unused FFs (todo: delete in FF inference)
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS
 
   // map flip flops
+  meta.DUMP_PASS map("path": "pre_ffmap_dump.dyno")
   meta.FLIP_FLOP_MAPPING_PASS
   meta.FLIP_FLOP_MAPPING_PASS map("mapLatches": "1")
 
@@ -251,7 +240,6 @@ FUNCTION_DEF %synthLowerMemoryFF:func, :block {
   meta.PROCESS_LINEARIZE_PASS map("retainIODeps": "0", "retainInnerDeps": "0")
 
   meta.INST_COMBINE_PASS map("muxToOneHotMux": "1", "muxToBitwise": "1")
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.SSA_CONSTRUCT_PASS
   meta.INST_COMBINE_PASS map("muxToOneHotMux": "1", "muxToBitwise": "1")
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
@@ -261,20 +249,27 @@ FUNCTION_DEF %synthTechmap:func, :block {
   // lower everything
   meta.LOWER_OPS_PASS
 
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.INST_COMBINE_PASS
     map("fuseCommutative": "0", "removeAssumes": "1", "boolExprSimplify": "0", "inferMuxs": "0", "muxToBitwise": "0")
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
 
   // AIG opt & techmap
+  DUMP_PASS map("path": "pre_aig.dyno")
   meta.AIG_CONSTRUCT_PASS
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
-  meta.ABC_PASS map("path": "sky130_fd_sc_hd__tt_025C_1v80.lib")
+  meta.ABC_PASS map("abcCmd":
+    [{read_blif aig.blif; strash; &get -n; &fraig -x;
+      &put; scorr; dc2;
+      dretime; strash;
+      dch -f; if -K 6; mfs2; lutpack;
+      print_stats; write_blif
+      mapped.blif}],
+    "path": "sky130_fd_sc_hd__tt_025C_1v80.lib")
 
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
   meta.REMOVE_BUFFERS_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
+
+  CHECK_PASS
 
   meta.ORDER_INSTRS_PASS map("assertNoCircularDeps": "0")
   meta.NETLIST_TO_PROC_PASS
@@ -282,7 +277,6 @@ FUNCTION_DEF %synthTechmap:func, :block {
   meta.INST_COMBINE_PASS
     map("fuseCommutative": "0", "removeAssumes": "1", "boolExprSimplify": "0", "inferMuxs": "0", "muxToBitwise": "0")
   meta.CONSTANT_MAPPING_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.INST_COMBINE_PASS
     map("fuseCommutative": "0", "removeAssumes": "1", "boolExprSimplify": "0", "inferMuxs": "0", "muxToBitwise": "0")
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
@@ -294,10 +288,8 @@ FUNCTION_DEF %synthTechmapFPGA:func, :block {
   // lower everything
   meta.LOWER_OPS_PASS
 
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.INST_COMBINE_PASS
     map("fuseCommutative": "0", "removeAssumes": "1", "boolExprSimplify": "0", "inferMuxs": "0", "muxToBitwise": "0")
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
 
   // AIG opt & techmap
@@ -314,7 +306,6 @@ FUNCTION_DEF %synthTechmapFPGA:func, :block {
 
   meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
   meta.REMOVE_BUFFERS_PASS
-  meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS
 
   meta.ORDER_INSTRS_PASS map("assertNoCircularDeps": "0")
   meta.NETLIST_TO_PROC_PASS

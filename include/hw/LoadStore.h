@@ -483,7 +483,7 @@ public:
 inline bool RegisterIRef::isDynAddressed() {
   for (auto use : oref().uses()) {
     auto instr = use.instr();
-    HWAddress addr;
+    HWAddress addr = nullref;
     switch (*instr.getDialectOpcode()) {
     case *HW_LOAD:
       addr = instr.as<LoadIRef>().addr();
