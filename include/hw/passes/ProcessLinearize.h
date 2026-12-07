@@ -60,7 +60,7 @@ private:
   bool ignoredKind(ProcessIRef iref) {
     switch (config.kind) {
     case Config::COMB:
-      return !iref.isOpc(HW_COMB_PROCESS_DEF);
+      return !iref.isOpc(HW_PROCESS_DEF, HW_COMB_PROCESS_DEF);
     case Config::INIT:
       return !iref.isOpc(HW_INIT_PROCESS_DEF);
     }
@@ -430,6 +430,9 @@ public:
           ordered[idx] = nullref;
         }
 
+        if (toMerge.size() > 1)
+          HWInstrBuilder{ctx}.changeProcessType(HW_PROCESS_DEF, proc);
+
         cnt -= toMerge.size();
       }
     } else {
@@ -443,6 +446,9 @@ public:
                               proc.block().end().pred());
         HWInstrBuilder{ctx}.destroyInstr(mergeProc);
       }
+
+      if (ordered.size() > 1)
+        HWInstrBuilder{ctx}.changeProcessType(HW_PROCESS_DEF, proc);
     }
   }
 

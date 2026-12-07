@@ -31,6 +31,7 @@ int main(int argc, char** argv) {
     parseDyno.run();
 
     auto top = std::make_unique<SimulationTop<ModInst____Top>>(ctx);
+    top->initial();
 
     printf("=== PriorityEncoder(BITS=32, N=1) Simulation ===\n");
 

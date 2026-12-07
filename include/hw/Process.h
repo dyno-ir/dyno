@@ -3,7 +3,9 @@
 #include "dyno/CFG.h"
 #include "dyno/Instr.h"
 #include "dyno/Obj.h"
+#include "dyno/Opcode.h"
 #include "hw/IDs.h"
+#include "support/Any.h"
 
 namespace dyno {
 
@@ -39,10 +41,22 @@ public:
   ProcessRef proc() const { return def(0)->as<ProcessRef>(); }
   BlockRef block() const { return def(1)->as<BlockRef>(); }
 
+  bool isCombLike() const {
+    return isOpc(HW_COMB_PROCESS_DEF, HW_PROCESS_DEF, HW_NETLIST_PROCESS_DEF);
+  }
+  bool isSelfRescheduling() const {
+    return isOpc(HW_PROCESS_DEF, HW_NETLIST_PROCESS_DEF);
+  }
+
+  static constexpr bool is_impl(DialectOpcode opc) {
+    return opc == Any{HW_COMB_PROCESS_DEF,   HW_PROCESS_DEF,
+                      HW_INIT_PROCESS_DEF,   HW_SEQ_PROCESS_DEF,
+                      HW_FINAL_PROCESS_DEF,  HW_LATCH_PROCESS_DEF,
+                      HW_NETLIST_PROCESS_DEF};
+  }
+
   static bool is_impl(const FatObjRef<Instr> &instr) {
-    return InstrRef{instr}.isOpc(HW_COMB_PROCESS_DEF, HW_INIT_PROCESS_DEF,
-                                 HW_SEQ_PROCESS_DEF, HW_FINAL_PROCESS_DEF,
-                                 HW_LATCH_PROCESS_DEF, HW_NETLIST_PROCESS_DEF);
+    return is_impl(InstrRef{instr}.getDialectOpcode());
   }
   static bool is_impl(const FatDynObjRef<> &ref) {
     if (auto asInstr = ref.dyn_as<InstrRef>())

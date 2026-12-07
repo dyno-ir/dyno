@@ -25,7 +25,7 @@ class RemoveBuffersPass : public Pass<RemoveBuffersPass> {
     if (mod->ports.size() != 2)
       return false;
     auto it = iref.ports_end();
-    if (!it.instr().isOpc(HW_COMB_PROCESS_DEF))
+    if (!it.instr().as<ProcessIRef>().isCombLike())
       return false;
     auto proc = it.instr().as<ProcessIRef>();
     if (proc.block().size() != 2)

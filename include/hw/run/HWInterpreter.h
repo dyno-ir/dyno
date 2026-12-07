@@ -103,23 +103,24 @@ private:
     for (auto use : triggers[reg.oref()]) {
       auto instr = use.instr().as<TriggerIRef>();
       auto idx = use - instr.other_begin();
+      bool fired = false;
       switch (instr.oref()->getMode(idx)) {
       case SensMode::POSEDGE:
-        if (regVals[reg.oref()].valueEquals(1))
-          firedTriggers.findOrInsert(instr.oref());
+        fired = regVals[reg.oref()].valueEquals(1);
         break;
       case SensMode::NEGEDGE:
-        if (regVals[reg.oref()].valueEquals(0))
-          firedTriggers.findOrInsert(instr.oref());
+        fired = regVals[reg.oref()].valueEquals(0);
         break;
       case SensMode::ANYEDGE:
-        firedTriggers.findOrInsert(instr.oref());
+        fired = true;
         break;
       default:
       case SensMode::IFF:
       case SensMode::IFFN:
         report_fatal_error("not yet implemented");
       }
+      if (fired)
+        firedTriggers.findOrInsert(instr.oref());
     }
   }
   void onValueChange(RegisterIRef reg) {
@@ -650,7 +651,8 @@ public:
            it != forInstr.getUpper()->as<ConstantRef>();
            it += forInstr.getStep()->as<ConstantRef>()) {
         // handle iterator unyield value manually
-        wireVals[forInstr.getUnyield().def(0)->as<WireRef>()] = it;
+        if (auto unyield = forInstr.getUnyield())
+          wireVals[unyield.def(0)->as<WireRef>()] = it;
         evalBlock(forInstr.getBlock());
       }
 
@@ -805,8 +807,7 @@ public:
   }
 
   void evalBlock(BlockRef block) {
-    HWPrinter print{dbgs()};
-    auto tok = print.bindCtx(ctx);
+    HWCtxPrinter print{ctx, dbgs()};
     for (auto instr : block) {
       runInstr(instr);
       if (trace) {
@@ -873,8 +874,7 @@ public:
   }
 
   void evalProc(ProcessIRef proc) {
-    // not needed on SSA constructed processes
-    // removeProcStoreDefers(proc);
+    removeProcStoreDefers(proc);
     removeProcDeferred(proc, deferredAsserts);
     removeProcDeferred(proc, deferredPrints);
     DYNO_DBG(std::print(dbgs(), "eval: "); dumpInstr(proc, ctx, true, false);)
@@ -882,11 +882,14 @@ public:
   }
 
   void evalActive() {
-    // active
     while (!evalStack.empty()) {
       auto ref = evalStack.pop();
-      evalSet.erase(evalSet.find(ref));
+      bool selfResched = ref.isSelfRescheduling();
+      if (selfResched)
+        evalSet.erase(evalSet.find(ref));
       evalProc(ref);
+      if (!selfResched)
+        evalSet.erase(evalSet.find(ref));
     }
   }
 
@@ -924,7 +927,7 @@ public:
   // initial procs
   void initialCombEval() {
     for (auto proc : module.procs()) {
-      if (!proc.isOpc(HW_COMB_PROCESS_DEF, HW_NETLIST_PROCESS_DEF))
+      if (!proc.isCombLike())
         continue;
       evalSet.insert(proc);
       evalStack.push(proc);
@@ -970,8 +973,7 @@ public:
   }
 
   void dumpRegs() {
-    HWPrinter print{os};
-    auto tok = print.bindCtx(ctx);
+    HWCtxPrinter print{ctx, os};
     for (auto reg : module.ports()) {
       print.printRefOrUse(reg.oref());
       os << ": " << regVals[reg.oref()] << "\n";

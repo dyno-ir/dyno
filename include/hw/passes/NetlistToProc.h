@@ -17,7 +17,7 @@ class NetlistToProcPass : public Pass<NetlistToProcPass> {
   HWInstrBuilder regBuild;
 
   void runOnProcess(ProcessIRef proc) {
-    if (!proc.isOpc(HW_COMB_PROCESS_DEF, HW_NETLIST_PROCESS_DEF))
+    if (!proc.isCombLike())
       return;
     ObjMapVec<Wire, bool> seen;
     seen.resize(ctx.getStore<Wire>().numIDs());
@@ -55,7 +55,7 @@ class NetlistToProcPass : public Pass<NetlistToProcPass> {
         }
     }
 
-    build.changeProcessType(HW_COMB_PROCESS_DEF, proc);
+    build.changeProcessType(HW_PROCESS_DEF, proc);
   }
 
   void runOnModule(ModuleIRef mod) {

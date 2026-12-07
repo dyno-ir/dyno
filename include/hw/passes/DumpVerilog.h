@@ -5,6 +5,7 @@
 #include "dyno/Pass.h"
 #include "hw/HWContext.h"
 #include "hw/HWPrinter.h"
+#include "hw/HWValue.h"
 #include "hw/IDs.h"
 #include "hw/LUT.h"
 #include "hw/LoadStore.h"
@@ -136,7 +137,6 @@ private:
       }
       case *HW_STORE: {
         auto asStore = instr.as<StoreIRef>();
-        // fixme: what about constant stores?
         std::print(os, "assign{}", getRegName(asStore.reg()));
         if (!asStore.isFullReg()) {
           assert(asStore.isConstantOffs());
@@ -144,7 +144,9 @@ private:
           auto len = asStore.getLen();
           std::print(os, " [{}:{}]", addr + len - 1, addr);
         }
-        std::print(os, " = _w{}_;\n", wireToID(asStore.value().as<WireRef>()));
+        std::print(os, " = ");
+        dumpValue(asStore.value());
+        std::print(os, ";\n");
         break;
       }
 
@@ -166,11 +168,10 @@ private:
       case *HW_CONCAT: {
         std::print(os, "assign _w{}_ = {{",
                    wireToID(instr.def(0)->as<WireRef>()));
-        for (unsigned i = 0; i < instr.getNumOthers(); i++) {
-          if (i != 0)
+        for (auto [back, other] : instr.others().mark_back()) {
+          dumpValue(other->as<HWValue>());
+          if (!back)
             std::print(os, ", ");
-          auto wire = instr.other(i)->as<WireRef>();
-          std::print(os, "_w{}_", wireToID(wire));
         }
         std::print(os, "}};\n");
         break;
@@ -298,15 +299,8 @@ private:
       std::print(os, "{};\n", getRegName(asReg.oref()));
       break;
     }
-    case *HW_NETLIST_PROCESS_DEF: {
-      dumpNetlistProcess(instr);
-      break;
-    }
-    // flow.dyno's %synthTechmap leaves the techmapped netlist as a
-    // COMB_PROCESS_DEF whose body is already netlist-level (LOAD/STORE/
-    // SPLICE/CONCAT/STDCELL_INSTANCE/...), so it dumps exactly like a
-    // NETLIST_PROCESS_DEF. DUMP_VERILOG only makes sense past techmap/ABC,
-    // where everything inside the process is a netlist instruction.
+    case *HW_NETLIST_PROCESS_DEF:
+    case *HW_PROCESS_DEF:
     case *HW_COMB_PROCESS_DEF: {
       dumpNetlistProcess(instr);
       break;
