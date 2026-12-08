@@ -23,7 +23,6 @@ let incremented = increment(integer);
 let alias = increment;
 let incrementedAgain = alias incremented;
 
-// Functions currently have one monomorphic signature across all their uses.
 let identity = x -> x;
 let firstIdentity = identity(3);
 let secondIdentity = identity(4);

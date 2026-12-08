@@ -22,46 +22,27 @@ CmdLineArg<bool> argParseOnly{std::nullopt, "parse",
 
 static void printElabError(Context &ctx, DSLLexer &lex,
                            const ElabError &error) {
-  std::string message;
-  switch (error.kind) {
-  case ElabError::Kind::UnknownName:
-    message = "unknown name";
-    break;
-  case ElabError::Kind::DuplicateName:
-    message = "duplicate definition";
-    break;
-  case ElabError::Kind::InvalidBinding:
-    message = "invalid binding or parameter";
-    break;
-  case ElabError::Kind::TypeMismatch:
-    message = "type mismatch";
-    break;
-  case ElabError::Kind::InfiniteType:
-    message = "infinite structural type";
-    break;
-  case ElabError::Kind::NotCallable:
-    message = "value is not callable";
-    break;
-  case ElabError::Kind::UnsupportedOperator:
-    message = "unsupported operator operand types";
-    break;
-  case ElabError::Kind::UnresolvedType:
-    message = "unresolved type (polymorphic schemes are not implemented yet)";
-    break;
-  case ElabError::Kind::UnresolvedWork:
-    message =
-        "unresolved requirements (generic constraints are not implemented yet)";
-    break;
-  case ElabError::Kind::GeneralizedVariable:
-    message = "cannot unify a generalized variable; instantiate it first";
-    break;
-  case ElabError::Kind::InvalidType:
-    message = "invalid DSL type";
-    break;
-  case ElabError::Kind::UnsupportedInstruction:
-    message = "construct is not supported by type elaboration yet";
-    break;
-  }
+  static constexpr const char *messages[] = {
+      "unresolved monomorphic requirements or declaration dependencies",
+      "invalid DSL type",
+      "construct is not supported by type elaboration yet",
+      "type mismatch",
+      "infinite structural type",
+      "cannot unify a generalized variable; instantiate it first",
+      "unresolved monomorphic type",
+      "unresolved monomorphic requirements or declaration dependencies",
+      "unknown name",
+      "duplicate definition",
+      "invalid binding or parameter",
+      "value is not callable",
+      "unsupported operator operand types",
+      "unknown struct member",
+      "invalid field initializer or namespace member access",
+      "value cannot be evaluated at compile time by the supported subset",
+      "compile-time evaluation step limit exceeded",
+      "unresolved monomorphic requirements or declaration dependencies",
+  };
+  std::string message = messages[unsigned(error.kind)];
   if (error.member)
     message += ": " + error.member->data;
   if (error.lhs) {

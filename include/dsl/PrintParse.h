@@ -23,6 +23,18 @@ public:
       base->printTypeDefault(ref);
       base->str << "(" << ref.as<DSLIntRef>().getNumBits() << ")";
       return true;
+    case DSL_TYVAR.type: {
+      if (!def && !base->isIntroduced(ref)) {
+        auto [found, name] = base->introduceNameFor(ref);
+        base->str << '%' << name.str() << ':';
+      }
+      base->printTypeDefault(ref);
+      return true;
+    }
+    case DSL_BUILTIN.type:
+      base->printTypeDefault(ref);
+      base->str << "(" << ref.as<DSLBuiltinRef>().getName() << ")";
+      return true;
     case DSL_VAL.type: {
       auto ty = ref.as<DSLValRef>()->getTy();
       if (!ty)
@@ -89,6 +101,16 @@ public:
       return dsl_string;
     case DSL_TYPENAME.type:
       return dsl_typename;
+    case DSL_BUILTIN.type: {
+      DYNO_EXPECT(lexer.popExpect(DynoLexer::op_rbropen));
+      DYNO_EXPECT(name, lexer.popExpect(Token::IDENTIFIER));
+      std::string_view builtin = lexer.GetIdent(name.ident.idx);
+      DYNO_EXPECT(lexer.popExpect(DynoLexer::op_rbrclose));
+      for (auto ref : {dsl_int_ctor, dsl_uint_ctor, dsl_typeof})
+        if (ref.getName() == StringRef(builtin))
+          return ref;
+      return lexer.makeErrorOnPeekToken("unknown DSL builtin");
+    }
     default:
       return nullref;
     }

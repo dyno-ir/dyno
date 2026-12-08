@@ -57,6 +57,7 @@ public:
     kw_fn,
     kw_while,
     kw_return,
+    kw_typeof,
     kw_int,
     kw_uint,
     kw_int8,
@@ -72,23 +73,25 @@ public:
     kw_typename,
     kw_true,
     kw_false,
+    kw_auto,
+    kw_ir_match,
 
     _kw_end,
     _kw_size = _kw_end - _kw_start - 1
   };
 
   constexpr static std::array<StringRef, _kw_size> Keywords = {
-      "let",    "if",    "else",   "for",      "struct", "enum",
-      "fn",     "while", "return", "int",      "uint",   "int8",
-      "int16",  "int32", "int64",  "uint8",    "uint16", "uint32",
-      "uint64", "bool",  "string", "typename", "true",   "false"};
+      "let",    "if",       "else",   "for",    "struct", "enum",    "fn",
+      "while",  "return",   "typeof", "int",    "uint",   "int8",    "int16",
+      "int32",  "int64",    "uint8",  "uint16", "uint32", "uint64",  "bool",
+      "string", "typename", "true",   "false",  "auto",   "ir_match"};
   constexpr static std::array<StringRef, _op_size> Operators = {
       ".",  ":",  ",",  "[",  "]", "?", "#",  "(", ")", "{",
       "}",  ";",  "->", "==", "+", "-", "*",  "&", "|", "<<",
       ">>", "<=", ">=", "<",  ">", "=", "!=", "!"};
 
   static constexpr bool isBuiltinVal(uint32_t kind) {
-    return kind >= kw_int && kind <= kw_false;
+    return kind >= kw_typeof && kind <= kw_false;
   }
 
   DSLLexer(ArrayRef<char> src, std::string &&fileName)
@@ -103,20 +106,17 @@ public:
   enum Precedence : int {
     PREC_NONE = -1,
     PREC_ASSIGN,
+    PREC_ANNOTATE,
     PREC_FUNC,
     PREC_TUPLE,
-    PREC_LOG_OR,
-    PREC_LOG_AND,
     PREC_BIT_OR,
-    PREC_BIT_XOR,
     PREC_BIT_AND,
     PREC_EQUALITY,
     PREC_RELATIONAL,
     PREC_SHIFT,
     PREC_ADD,
     PREC_MUL,
-    PREC_APPLY,
-    PREC_ACCESS
+    PREC_APPLY
   };
 
   static constexpr Precedence getPrecedence(DialectOpcode opc);
@@ -142,16 +142,18 @@ public:
     return debugInfo.addWithToken(loc.name, loc.beginLine, loc.beginCol,
                                   loc.endLine, loc.endCol);
   }
-  ParseResult parseAtom();
   ParseResult parseFunction(DSLValue pattern, Precedence prec);
 
-  enum class ExprContext { Normal, ControlHeader };
+  enum class ExprContext { Normal, ControlHeader, Type };
+
+  ParseResult parseAtom(ExprContext context = ExprContext::Normal);
 
   static bool startsArg(const Token &tok);
-  ParseResult parseUnary();
+  ParseResult parseUnary(ExprContext context = ExprContext::Normal);
   ParseResult parseTightPostfix(DSLValue value);
   ParseResult parseExpr(Precedence prec = PREC_NONE,
-                        ExprContext context = ExprContext::Normal);
+                        ExprContext context = ExprContext::Normal,
+                        DialectOpcode stmtBinding = DialectOpcode::invalid());
 
   ParseResult parseStmt();
   ParseResult parseStmts();

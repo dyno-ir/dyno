@@ -6,90 +6,59 @@
 
 using namespace dyno;
 
+namespace {
+struct BinaryOp {
+  uint32_t token;
+  DialectOpcode opc;
+  DSLParser::Precedence prec;
+};
+} // namespace
+
+static constexpr BinaryOp binaryOps[] = {
+    {DSLLexer::op_star, DSL_MUL, DSLParser::PREC_MUL},
+    {DSLLexer::op_plus, DSL_ADD, DSLParser::PREC_ADD},
+    {DSLLexer::op_minus, DSL_SUB, DSLParser::PREC_ADD},
+    {DSLLexer::op_lsh, DSL_SHL, DSLParser::PREC_SHIFT},
+    {DSLLexer::op_rsh, DSL_SHR, DSLParser::PREC_SHIFT},
+    {DSLLexer::op_lt, DSL_LT, DSLParser::PREC_RELATIONAL},
+    {DSLLexer::op_gt, DSL_GT, DSLParser::PREC_RELATIONAL},
+    {DSLLexer::op_lte, DSL_LE, DSLParser::PREC_RELATIONAL},
+    {DSLLexer::op_gte, DSL_GE, DSLParser::PREC_RELATIONAL},
+    {DSLLexer::op_eqeq, DSL_EQ, DSLParser::PREC_EQUALITY},
+    {DSLLexer::op_neq, DSL_NE, DSLParser::PREC_EQUALITY},
+    {DSLLexer::op_and, DSL_AND, DSLParser::PREC_BIT_AND},
+    {DSLLexer::op_or, DSL_OR, DSLParser::PREC_BIT_OR},
+    {DSLLexer::op_eq, DSL_ASSIGN, DSLParser::PREC_ASSIGN},
+    {DSLLexer::op_colon, DSL_ANNOTATE, DSLParser::PREC_ANNOTATE},
+    {DSLLexer::op_comma, DSL_TUPLE, DSLParser::PREC_TUPLE},
+    {DSLLexer::op_rarrow, DSL_FUNC, DSLParser::PREC_FUNC},
+};
+
 constexpr DSLParser::Precedence DSLParser::getPrecedence(DialectOpcode opc) {
-  switch (*opc) {
-  case *OP_MUL:
-  case *OP_UDIV:
-    return PREC_MUL;
-  case *OP_ADD:
-  case *OP_SUB:
-    return PREC_ADD;
-  case *OP_SLL:
-  case *OP_SRL:
-    return PREC_SHIFT;
-  case *OP_ICMP_ULT:
-  case *OP_ICMP_UGT:
-  case *OP_ICMP_ULE:
-  case *OP_ICMP_UGE:
-    return PREC_RELATIONAL;
-  case *OP_ICMP_EQ:
-  case *OP_ICMP_NE:
-    return PREC_EQUALITY;
-  case *OP_AND:
-    return PREC_BIT_AND;
-  case *OP_OR:
-    return PREC_BIT_OR;
-  case *DSL_ASSIGN:
-    return PREC_ASSIGN;
-  case *DSL_TUPLE:
-    return PREC_TUPLE;
-  case *DSL_FUNC:
-    return PREC_FUNC;
-  case *DSL_APPLY:
+  if (opc == DSL_APPLY)
     return PREC_APPLY;
-  default:
-    return PREC_NONE;
-  }
+  for (auto op : binaryOps)
+    if (op.opc == opc)
+      return op.prec;
+  return PREC_NONE;
 }
 
 constexpr DialectOpcode DSLParser::getUnaryOpc(const Token &tok) {
   switch (tok.type) {
   case DSLLexer::op_minus:
-    return OP_SUB;
+    return DSL_NEG;
   case DSLLexer::op_exmark:
-    return OP_NOT;
+    return DSL_NOT;
   default:
     return DialectOpcode::invalid();
   }
 }
 
 constexpr DialectOpcode DSLParser::getBinaryOpc(const Token &tok) {
-  switch (tok.type) {
-  case DSLLexer::op_plus:
-    return OP_ADD;
-  case DSLLexer::op_minus:
-    return OP_SUB;
-  case DSLLexer::op_star:
-    return OP_MUL;
-  case DSLLexer::op_and:
-    return OP_AND;
-  case DSLLexer::op_or:
-    return OP_OR;
-  case DSLLexer::op_lt:
-    return OP_ICMP_ULT;
-  case DSLLexer::op_gt:
-    return OP_ICMP_UGT;
-  case DSLLexer::op_lte:
-    return OP_ICMP_ULE;
-  case DSLLexer::op_gte:
-    return OP_ICMP_UGE;
-  case DSLLexer::op_lsh:
-    return OP_SLL;
-  case DSLLexer::op_rsh:
-    return OP_SRL;
-  case DSLLexer::op_eqeq:
-    return OP_ICMP_EQ;
-  case DSLLexer::op_neq:
-    return OP_ICMP_NE;
-  case DSLLexer::op_eq:
-    return DSL_ASSIGN;
-  case DSLLexer::op_comma:
-    return DSL_TUPLE;
-  case DSLLexer::op_rarrow:
-    return DSL_FUNC;
-  default:
-    return DialectOpcode::invalid();
-  }
+  for (auto op : binaryOps)
+    if (op.token == tok.type)
+      return op.opc;
+  return DialectOpcode::invalid();
 }
 
 constexpr bool DSLParser::isRightAssoc(Precedence prec) {
@@ -109,12 +78,16 @@ SimpleDebugInfo DSLParser::peekSource() {
   return {true, lex.path, line, col, endLine, endCol};
 }
 
-static DSLTypeRef getBuiltinType(uint32_t token) {
+static DSLValue getBuiltinValue(uint32_t token) {
   switch (token) {
   case DSLLexer::kw_int:
+    return dsl_int_ctor;
+  case DSLLexer::kw_uint:
+    return dsl_uint_ctor;
+  case DSLLexer::kw_typeof:
+    return dsl_typeof;
   case DSLLexer::kw_int32:
     return DSLIntRef(32);
-  case DSLLexer::kw_uint:
   case DSLLexer::kw_uint32:
     return DSLIntRef(32, false);
   case DSLLexer::kw_int8:
@@ -140,10 +113,10 @@ static DSLTypeRef getBuiltinType(uint32_t token) {
   }
 }
 
-DSLParser::ParseResult DSLParser::parseAtom() {
+DSLParser::ParseResult DSLParser::parseAtom(ExprContext context) {
   DYNO_EXPECT(tok, lex.peekExpect());
   auto source = sourceScope(peekSource());
-  if (DSLTypeRef builtin = getBuiltinType(tok.type)) {
+  if (DSLValue builtin = getBuiltinValue(tok.type)) {
     lex.Pop();
     return builtin;
   }
@@ -152,30 +125,31 @@ DSLParser::ParseResult DSLParser::parseAtom() {
     lex.Pop();
     if (lex.popIf(DSLLexer::op_rbrclose))
       return dsl_unit;
-    DYNO_EXPECT(expr, parseExpr());
+    DYNO_EXPECT(expr, parseExpr(PREC_NONE, context));
     DYNO_EXPECT(lex.popExpect(DSLLexer::op_rbrclose));
     return expr;
   }
+  case DSLLexer::kw_auto:
+    lex.Pop();
+    return build.buildOp(DSL_AUTO, {}).def()->fat();
   case Token::INT_LITERAL: {
     if (tok.intLit.value > uint32_t(std::numeric_limits<int32_t>::max()))
       return error("integer literal does not fit int32; use a sized literal");
     lex.Pop();
-    return build
-        .buildOp(DSL_INT_LIT,
-                 {ConstantRef::fromU32(tok.intLit.value),
-                  ConstantRef::fromBool(true), ConstantRef::fromBool(true)})
+    return build.buildIntLit(ConstantRef::fromU32(tok.intLit.value), true)
         .def()
         ->fat();
   }
   case Token::BIG_INT_LITERAL: {
     lex.Pop();
-    auto constant = ctx.getStore<Constant>().findOrInsert(*tok.bigIntLit.value);
-    return build
-        .buildOp(DSL_INT_LIT,
-                 {constant, ConstantRef::fromBool(tok.bigIntLit.isSigned),
-                  ConstantRef::fromBool(tok.bigIntLit.isUnsized)})
-        .def()
-        ->fat();
+    BigInt value(*tok.bigIntLit.value);
+    if (tok.bigIntLit.isUnsized) {
+      if (value.getNumBits() > 32)
+        return error("integer literal exceeds 32 bits; use a sized literal");
+      BigInt::resizeOp4S(value, value, 32, tok.bigIntLit.isSigned);
+    }
+    auto constant = ctx.getStore<Constant>().findOrInsert(value);
+    return build.buildIntLit(constant, tok.bigIntLit.isSigned).def()->fat();
   }
   case DSLLexer::kw_true:
   case DSLLexer::kw_false:
@@ -198,12 +172,15 @@ DSLParser::ParseResult DSLParser::parseAtom() {
   }
   case DSLLexer::op_cbropen: {
     DYNO_EXPECT(block, parseBlock());
-    return build.buildBlock(block.as<BlockRef>()).def()->fat();
+    return build.buildBodyOp(DSL_BLOCK, block.as<BlockRef>()).def()->fat();
   }
-  case DSLLexer::kw_struct: {
+  case DSLLexer::kw_struct:
+  case DSLLexer::kw_ir_match: {
     lex.Pop();
     DYNO_EXPECT(blk, parseBlock());
-    return build.buildStruct(blk.as<BlockRef>()).def()->fat();
+    DialectOpcode opc =
+        tok.type == DSLLexer::kw_struct ? DSL_STRUCT : DSL_IR_MATCH;
+    return build.buildBodyOp(opc, blk.as<BlockRef>()).def()->fat();
   }
   case DSLLexer::kw_if: {
     lex.Pop();
@@ -223,16 +200,16 @@ DSLParser::ParseResult DSLParser::parseAtom() {
   }
 }
 
-DSLParser::ParseResult DSLParser::parseUnary() {
+DSLParser::ParseResult DSLParser::parseUnary(ExprContext context) {
   SimpleDebugInfo loc = peekSource();
   DialectOpcode unary = getUnaryOpc(lex.Peek());
   if (unary) {
     lex.Pop();
-    DYNO_EXPECT(operand, parseUnary());
+    DYNO_EXPECT(operand, parseUnary(context));
     auto source = sourceScope(loc);
     return build.buildOp(unary, {operand}).def()->fat();
   }
-  DYNO_EXPECT(value, parseAtom());
+  DYNO_EXPECT(value, parseAtom(context));
   return parseTightPostfix(value);
 }
 
@@ -280,7 +257,7 @@ DSLParser::ParseResult DSLParser::parseFunction(DSLValue pattern,
       sources.copyDebugInfo(value.getDefI(), instr);
     }
   }
-  return build.buildFunc(body).def()->fat();
+  return build.buildBodyOp(DSL_FUNC, body).def()->fat();
 }
 
 bool DSLParser::startsArg(const Token &tok) {
@@ -293,7 +270,9 @@ bool DSLParser::startsArg(const Token &tok) {
   case Token::STRING_LITERAL:
   case DSLLexer::op_rbropen:
   case DSLLexer::kw_struct:
+  case DSLLexer::kw_ir_match:
   case DSLLexer::kw_if:
+  case DSLLexer::kw_auto:
     return true;
   default:
     return DSLLexer::isBuiltinVal(tok.type);
@@ -301,8 +280,9 @@ bool DSLParser::startsArg(const Token &tok) {
 }
 
 DSLParser::ParseResult DSLParser::parseExpr(Precedence prec,
-                                            ExprContext context) {
-  DYNO_EXPECT(lhs, parseUnary());
+                                            ExprContext context,
+                                            DialectOpcode stmtBinding) {
+  DYNO_EXPECT(lhs, parseUnary(context));
   DialectOpcode prevOpc = DialectOpcode::invalid();
   SimpleDebugInfo opLoc;
   SmallVec<DSLValue, 4> operands{lhs};
@@ -310,7 +290,9 @@ DSLParser::ParseResult DSLParser::parseExpr(Precedence prec,
     if (operands.size() == 1)
       return operands[0];
     auto source = sourceScope(opLoc);
-    DSLValue value = build.buildOp(prevOpc, operands).def()->fat();
+    DSLValue value = context == ExprContext::Type && prevOpc == DSL_TUPLE
+                         ? DSLValue(build.buildTypeExpr(DSL_TUPLE, operands))
+                         : build.buildOp(prevOpc, operands).def()->fat();
     operands.clear();
     operands.push_back(value);
     prevOpc = DialectOpcode::invalid();
@@ -325,7 +307,9 @@ DSLParser::ParseResult DSLParser::parseExpr(Precedence prec,
       auto source = sourceScope(loc);
       DYNO_EXPECT(body, parseBlock());
       DSLValue instance =
-          build.buildInstance(target, body.as<BlockRef>()).def()->fat();
+          build.buildBodyOp(DSL_INSTANCE, body.as<BlockRef>(), {target})
+              .def()
+              ->fat();
       DYNO_EXPECT(value, parseTightPostfix(instance));
       operands[0] = value;
       continue;
@@ -335,8 +319,12 @@ DSLParser::ParseResult DSLParser::parseExpr(Precedence prec,
     if (application)
       opc = DSL_APPLY;
     Precedence opcPrec = getPrecedence(opc);
-    if (!opc || opcPrec < prec)
+    if (!opc || opcPrec < prec) {
+      if (stmtBinding && prevOpc == DSL_ASSIGN &&
+          tok.type == DSLLexer::op_semicolon)
+        prevOpc = stmtBinding;
       return buildOp();
+    }
     if (prevOpc && (prevOpc != opc || opc != DSL_TUPLE))
       buildOp();
     if (!application)
@@ -344,12 +332,25 @@ DSLParser::ParseResult DSLParser::parseExpr(Precedence prec,
     Precedence newPrec =
         isRightAssoc(opcPrec) ? opcPrec : Precedence(opcPrec + 1);
     auto source = sourceScope(loc);
+    if (opc == DSL_FUNC &&
+        (context == ExprContext::Type ||
+         (operands[0].is<DSLTypeRef>() && !operands[0].is<DSLUnitRef>()))) {
+      DSLValue param = buildOp();
+      DYNO_EXPECT(ret, parseExpr(newPrec, ExprContext::Type));
+      operands[0] = build.buildTypeExpr(DSL_FUNC, {ret, param});
+      continue;
+    }
     if (opc == DSL_FUNC) {
       DYNO_EXPECT(function, parseFunction(buildOp(), newPrec));
       operands[0] = function;
       continue;
     }
-    DYNO_EXPECT(rhs, parseExpr(newPrec, context));
+    ExprContext rhsContext = opc == DSL_ANNOTATE ? ExprContext::Type : context;
+    if (auto annotation = operands[0].getDefI<DSLAnnotateInstrRef>();
+        opc == DSL_ASSIGN && annotation &&
+        annotation.getTyExpr().is<DSLTypenameRef>())
+      rhsContext = ExprContext::Type;
+    DYNO_EXPECT(rhs, parseExpr(newPrec, rhsContext));
     prevOpc = opc;
     opLoc = loc;
     operands.push_back(rhs);
@@ -369,7 +370,8 @@ DSLParser::ParseResult DSLParser::parseStmt() {
     return dsl_unit;
   }
   bool isLet = lex.popIf(DSLLexer::kw_let);
-  DYNO_EXPECT(expr, parseExpr());
+  DialectOpcode binding = isLet ? DSL_LET : DSL_DEF;
+  DYNO_EXPECT(expr, parseExpr(PREC_NONE, ExprContext::Normal, binding));
   if (!isLet && lex.peekIs(DSLLexer::op_cbrclose)) {
     build.buildYield(expr);
     return dsl_unit;
@@ -379,7 +381,12 @@ DSLParser::ParseResult DSLParser::parseStmt() {
     return dsl_unit;
   }
   DYNO_EXPECT(lex.popExpect(DSLLexer::op_semicolon));
-  isLet ? build.buildLet(expr) : build.buildDef(expr);
+  if (InstrRef def = expr.getDefI(); def && def.isOpc(binding))
+    return dsl_unit;
+  if (isLet)
+    return error("expected a binding with an initializer");
+  build.buildOp(DSL_LET,
+                {ctx.getStore<StringObj>().create(StringRef("_")), expr});
   return dsl_unit;
 }
 

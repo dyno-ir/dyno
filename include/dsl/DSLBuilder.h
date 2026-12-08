@@ -20,19 +20,44 @@ public:
     return buildOp(opc, res, others);
   }
 
+  DSLTyRef buildTypeExpr(DialectOpcode opc, ArrayRef<DSLValue> operands) {
+    auto type = ctx.getStore<DSLTy>().create();
+    buildInstrRaw(opc, ArrayRef{type}, operands);
+    return type;
+  }
+
   DSLTyRef buildType(DialectOpcode opc, ArrayRef<DSLTypeRef> operands) {
     auto type = ctx.getStore<DSLTy>().create();
     buildInstrRaw(opc, ArrayRef{type}, operands);
     return type;
   }
 
+  DSLTyRef buildScheme(DSLTypeRef body, ArrayRef<DSLTyVarRef> params) {
+    SmallVec<DSLValue, 4> operands{body};
+    for (auto param : params)
+      operands.push_back(param);
+    return buildTypeExpr(DSL_SCHEME, operands);
+  }
+
+  InstrRef buildSchemeApply(DSLValRef result, DSLValue generic,
+                            ArrayRef<DSLTypeRef> args) {
+    SmallVec<DSLValue, 4> operands{generic};
+    for (auto arg : args)
+      operands.push_back(arg);
+    return buildOp(DSL_SCHEME_APPLY, result, operands);
+  }
+
+  InstrRef buildConvert(DSLValRef result, DSLValue value, DSLTypeRef source,
+                        DSLTypeRef target) {
+    return buildOp(DSL_CONVERT, result, {value, source, target});
+  }
+
   InstrRef buildParam(DSLValue pattern) { return buildOp(OP_PARAM, {pattern}); }
 
-  InstrRef buildFunc(BlockRef body) {
+  InstrRef buildBodyOp(DialectOpcode opc, BlockRef body,
+                       ArrayRef<DSLValue> others = {}) {
     auto res = ctx.getStore<DSLVal>().create();
-    return buildInstrRaw(DSL_FUNC, ArrayRef<DSLValue>{res, body},
-                         ArrayRef<DSLValue>{})
-        .instr();
+    return buildInstrRaw(opc, ArrayRef<DSLValue>{res, body}, others).instr();
   }
 
   InstrRef buildReturn(DSLValue value) {
@@ -40,38 +65,15 @@ public:
         .instr();
   }
 
-  InstrRef buildIntLit(ConstantRef constant, bool isSigned, bool isUnsuffixed) {
-    return buildOp(DSL_INT_LIT, {constant, ConstantRef::fromBool(isSigned),
-                                 ConstantRef::fromBool(isUnsuffixed)});
+  InstrRef buildIntLit(ConstantRef constant, bool isSigned) {
+    return buildOp(DSL_INT_LIT, {constant, ConstantRef::fromBool(isSigned)});
   }
 
-  InstrRef buildLet(DSLValue val) {
-    return buildInstrRaw(DSL_LET, ArrayRef<DSLValue>{}, ArrayRef{val}).instr();
-  }
-
-  InstrRef buildDef(DSLValue val) {
-    return buildInstrRaw(DSL_DEF, ArrayRef<DSLValue>{}, ArrayRef{val}).instr();
-  }
-
-  InstrRef buildInstance(DSLValue ty, BlockRef blk) {
-    auto res = ctx.getStore<DSLVal>().create();
-    return buildInstrRaw(DSL_INSTANCE, ArrayRef<DSLValue>{res, blk},
-                         ArrayRef<DSLValue>{ty})
-        .instr();
-  }
-
-  InstrRef buildBlock(BlockRef blk) {
-    auto res = ctx.getStore<DSLVal>().create();
-    return buildInstrRaw(DSL_BLOCK, ArrayRef<DSLValue>{res, blk},
-                         ArrayRef<DSLValue>{})
-        .instr();
-  }
-
-  InstrRef buildStruct(BlockRef blk) {
-    auto res = ctx.getStore<DSLVal>().create();
-    return buildInstrRaw(DSL_STRUCT, ArrayRef<DSLValue>{res, blk},
-                         ArrayRef<DSLValue>{})
-        .instr();
+  DSLTyRef buildStructType(BlockRef blk) {
+    auto type = ctx.getStore<DSLTy>().create();
+    buildInstrRaw(DSL_STRUCT, ArrayRef<DSLValue>{type, blk},
+                  ArrayRef<DSLValue>{});
+    return type;
   }
 };
 } // namespace dyno

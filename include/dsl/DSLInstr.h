@@ -15,27 +15,54 @@ public:
   DSLValue getResult() const { return result()->as<DSLValue>(); }
 };
 
-class DSLBindingInstrRef : public OpcodeInstrRef<InstrRef, DSL_LET, DSL_DEF> {
+class DSLOperatorInstrRef
+    : public OpcodeInstrRef<DSLInstrRef, DSL_ADD, DSL_SUB, DSL_NEG, DSL_MUL,
+                            DSL_AND, DSL_OR, DSL_NOT, DSL_EQ, DSL_NE, DSL_SHL,
+                            DSL_SHR, DSL_LT, DSL_LE, DSL_GT, DSL_GE> {
 public:
   using OpcodeInstrRef::OpcodeInstrRef;
-
-  OperandRef initializer() const { return other(0); }
-  DSLValue getInitializer() const { return initializer()->as<DSLValue>(); }
+  OperandRef rhs() const { return other(1); }
+  bool isArithmetic() const {
+    return isOpc(DSL_ADD, DSL_SUB, DSL_NEG, DSL_MUL);
+  }
+  bool isShift() const { return isOpc(DSL_SHL, DSL_SHR); }
+  bool isOrderedComparison() const {
+    return isOpc(DSL_LT, DSL_LE, DSL_GT, DSL_GE);
+  }
+  bool isEquality() const { return isOpc(DSL_EQ, DSL_NE); }
+  bool returnsBool() const {
+    return isOrderedComparison() || isEquality() || isOpc(DSL_NOT);
+  }
 };
 
-class DSLAssignInstrRef : public OpcodeInstrRef<DSLInstrRef, DSL_ASSIGN> {
+class DSLBindingInstrRef
+    : public OpcodeInstrRef<DSLInstrRef, DSL_LET, DSL_DEF> {
 public:
   using OpcodeInstrRef::OpcodeInstrRef;
-
-  bool isBinding() const {
-    auto use = getResult().as<DSLValRef>().getSingleUse();
-    return use && use->instr().is<DSLBindingInstrRef>();
-  }
-
   OperandRef pattern() const { return other(0); }
   DSLValue getPattern() const { return pattern()->as<DSLValue>(); }
   OperandRef initializer() const { return other(1); }
   DSLValue getInitializer() const { return initializer()->as<DSLValue>(); }
+};
+
+class DSLAnnotateInstrRef : public OpcodeInstrRef<DSLInstrRef, DSL_ANNOTATE> {
+public:
+  using OpcodeInstrRef::OpcodeInstrRef;
+  OperandRef expr() const { return other(0); }
+  DSLValue getExpr() const { return expr()->as<DSLValue>(); }
+  OperandRef tyExpr() const { return other(1); }
+  DSLValue getTyExpr() const { return tyExpr()->as<DSLValue>(); }
+};
+
+class DSLConvertInstrRef : public OpcodeInstrRef<DSLInstrRef, DSL_CONVERT> {
+public:
+  using OpcodeInstrRef::OpcodeInstrRef;
+  OperandRef value() const { return other(0); }
+  DSLValue getValue() const { return value()->as<DSLValue>(); }
+  OperandRef sourceTy() const { return other(1); }
+  DSLTypeRef getSourceTy() const { return sourceTy()->as<DSLTypeRef>(); }
+  OperandRef targetTy() const { return other(2); }
+  DSLTypeRef getTargetTy() const { return targetTy()->as<DSLTypeRef>(); }
 };
 
 class DSLFuncInstrRef : public OpcodeInstrRef<DSLInstrRef, DSL_FUNC> {
@@ -51,13 +78,17 @@ public:
   OperandRef paramTy() const { return other(1); }
   DSLTypeRef getParamTy() const { return paramTy()->as<DSLTypeRef>(); }
 
-  DSLAssignInstrRef findBinding() const {
-    for (auto use : getResult().as<DSLValRef>().uses()) {
-      auto assignment = use.instr().dyn_as<DSLAssignInstrRef>();
-      if (assignment && use == assignment.initializer() &&
-          assignment.isBinding())
-        return assignment;
-    }
+  DSLBindingInstrRef findBinding() const {
+    SmallVec<DSLValRef, 2> pending{getResult().as<DSLValRef>()};
+    while (!pending.empty())
+      for (auto use : pending.pop_back_val().uses()) {
+        if (auto binding = use.instr().dyn_as<DSLBindingInstrRef>();
+            binding && use == binding.initializer())
+          return binding;
+        if (auto annotation = use.instr().dyn_as<DSLAnnotateInstrRef>();
+            annotation && use == annotation.expr())
+          pending.push_back(annotation.getResult().as<DSLValRef>());
+      }
     return nullref;
   }
 };
@@ -72,7 +103,7 @@ public:
   DSLValue getArg() const { return arg()->as<DSLValue>(); }
 };
 
-class DSLBlockInstrRef : public OpcodeInstrRef<DSLInstrRef, DSL_BLOCK> {
+class DSLIRMatchInstrRef : public OpcodeInstrRef<DSLInstrRef, DSL_IR_MATCH> {
 public:
   using OpcodeInstrRef::OpcodeInstrRef;
 
@@ -88,36 +119,17 @@ public:
   BlockRef getBody() const { return body()->as<BlockRef>(); }
 };
 
-class DSLEnumInstrRef : public OpcodeInstrRef<DSLInstrRef, DSL_ENUM> {
-public:
-  using OpcodeInstrRef::OpcodeInstrRef;
-
-  OperandRef body() const { return def(1); }
-  BlockRef getBody() const { return body()->as<BlockRef>(); }
-};
-
 class DSLTupleInstrRef : public OpcodeInstrRef<DSLInstrRef, DSL_TUPLE> {
 public:
   using OpcodeInstrRef::OpcodeInstrRef;
 
-  bool isTy() const { return def()->is<DSLTyRef>(); }
   unsigned getNumElements() const { return getNumOthers(); }
   OperandRef element(unsigned index) const { return other(index); }
-  DSLValue getElement(unsigned index) const {
-    return element(index)->as<DSLValue>();
+  DSLTypeRef getElementTy(unsigned index) const {
+    return element(index)->as<DSLTypeRef>();
   }
   auto elements() { return others(); }
   auto getElements() { return elements().as<DSLValue>(); }
-};
-
-class DSLLetInstrRef : public OpcodeInstrRef<DSLBindingInstrRef, DSL_LET> {
-public:
-  using OpcodeInstrRef::OpcodeInstrRef;
-};
-
-class DSLDefInstrRef : public OpcodeInstrRef<DSLBindingInstrRef, DSL_DEF> {
-public:
-  using OpcodeInstrRef::OpcodeInstrRef;
 };
 
 class DSLAccessInstrRef : public OpcodeInstrRef<DSLInstrRef, DSL_ACCESS> {
@@ -172,13 +184,9 @@ public:
   OperandRef literal() const { return other(0); }
   ConstantRef getLiteral() const { return literal()->as<ConstantRef>(); }
   OperandRef signedFlag() const { return other(1); }
-  ConstantRef getSignedFlag() const { return signedFlag()->as<ConstantRef>(); }
-  OperandRef unsuffixedFlag() const { return other(2); }
-  ConstantRef getUnsuffixedFlag() const {
-    return unsuffixedFlag()->as<ConstantRef>();
+  bool isSigned() const {
+    return signedFlag()->as<ConstantRef>().getExactVal() != 0;
   }
-  bool isSigned() const { return getSignedFlag().getExactVal() != 0; }
-  bool isUnsuffixed() const { return getUnsuffixedFlag().getExactVal() != 0; }
 };
 
 class DSLBoolLitInstrRef : public OpcodeInstrRef<DSLInstrRef, DSL_BOOL_LIT> {
@@ -189,12 +197,47 @@ public:
   ConstantRef getLiteral() const { return literal()->as<ConstantRef>(); }
 };
 
+class DSLSchemeInstrRef : public OpcodeInstrRef<DSLInstrRef, DSL_SCHEME> {
+public:
+  using OpcodeInstrRef::OpcodeInstrRef;
+
+  OperandRef bodyTy() const { return other(0); }
+  DSLTypeRef getBodyTy() const { return bodyTy()->as<DSLTypeRef>(); }
+  auto params() { return others().subrange(1); }
+  auto getParams() { return params().as<DSLTyVarRef>(); }
+};
+
+class DSLSchemeApplyInstrRef
+    : public OpcodeInstrRef<DSLInstrRef, DSL_SCHEME_APPLY> {
+public:
+  using OpcodeInstrRef::OpcodeInstrRef;
+
+  OperandRef generic() const { return other(0); }
+  DSLValue getGeneric() const { return generic()->as<DSLValue>(); }
+  auto args() { return others().subrange(1); }
+  auto getArgs() { return args().as<DSLTypeRef>(); }
+};
+
+inline DSLFuncInstrRef getFuncShape(DSLTypeRef type) {
+  if (auto scheme = type.getTypeI<DSLSchemeInstrRef>())
+    type = scheme.getBodyTy();
+  return type.getTypeI<DSLFuncInstrRef>();
+}
+
 class DSLParamInstrRef : public OpcodeInstrRef<DSLInstrRef, OP_PARAM> {
 public:
   using OpcodeInstrRef::OpcodeInstrRef;
 
   OperandRef pattern() const { return other(0); }
   DSLValue getPattern() const { return pattern()->as<DSLValue>(); }
+};
+
+class DSLYieldInstrRef : public OpcodeInstrRef<InstrRef, OP_YIELD> {
+public:
+  using OpcodeInstrRef::OpcodeInstrRef;
+
+  OperandRef value() const { return other(0); }
+  DSLValue getValue() const { return value()->as<DSLValue>(); }
 };
 
 class DSLReturnInstrRef : public OpcodeInstrRef<InstrRef, OP_RETURN> {

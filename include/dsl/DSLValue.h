@@ -5,9 +5,11 @@
 #include "dyno/Constant.h"
 #include "dyno/RefUnion.h"
 #include "op/StringObj.h"
+#include "support/Utility.h"
 #include <dyno/Instr.h>
 #include <dyno/InstrMixin.h>
 #include <dyno/Obj.h>
+#include <utility>
 
 namespace dyno {
 
@@ -47,7 +49,6 @@ public:
 
   uint32_t getNumBits() const { return getObjID().num; }
   bool isSigned() const { return getType() == DSL_INT; }
-  bool isUnsigned() const { return getType() == DSL_UINT; }
 };
 
 class DSLTyVar {};
@@ -64,65 +65,29 @@ template <> struct ObjTraits<DSLTyVar> {
   using FatRefT = DSLTyVarRef;
 };
 
-class DSLUnit {};
+template <DSLTyID Id> class DSLSingleton {};
 
-class DSLUnitRef : public FatObjRef<DSLUnit> {
+template <DSLTyID Id>
+class DSLSingletonRef : public FatObjRef<DSLSingleton<Id>> {
 public:
-  constexpr DSLUnitRef()
-      : FatObjRef(ObjID(0), static_cast<DSLUnit *>(nullptr)) {}
+  constexpr DSLSingletonRef()
+      : FatObjRef<DSLSingleton<Id>>(ObjID(0),
+                                    static_cast<DSLSingleton<Id> *>(nullptr)) {}
 };
 
+template <DSLTyID Id> struct ObjTraits<DSLSingleton<Id>> {
+  static constexpr DialectType ty{DSLType{uint8_t(Id)}};
+  using FatRefT = DSLSingletonRef<Id>;
+};
+
+using DSLUnitRef = DSLSingletonRef<DSLTyID::DSL_UNIT>;
+using DSLBoolRef = DSLSingletonRef<DSLTyID::DSL_BOOL>;
+using DSLStringRef = DSLSingletonRef<DSLTyID::DSL_STRING>;
+using DSLTypenameRef = DSLSingletonRef<DSLTyID::DSL_TYPENAME>;
 inline constexpr DSLUnitRef dsl_unit;
-
-template <> struct ObjTraits<DSLUnit> {
-  static constexpr DialectType ty{DSL_UNIT};
-  using FatRefT = DSLUnitRef;
-};
-
-class DSLBool {};
-
-class DSLBoolRef : public FatObjRef<DSLBool> {
-public:
-  constexpr DSLBoolRef()
-      : FatObjRef(ObjID(0), static_cast<DSLBool *>(nullptr)) {}
-};
-
 inline constexpr DSLBoolRef dsl_bool;
-
-template <> struct ObjTraits<DSLBool> {
-  static constexpr DialectType ty{DSL_BOOL};
-  using FatRefT = DSLBoolRef;
-};
-
-class DSLString {};
-
-class DSLStringRef : public FatObjRef<DSLString> {
-public:
-  constexpr DSLStringRef()
-      : FatObjRef(ObjID(0), static_cast<DSLString *>(nullptr)) {}
-};
-
 inline constexpr DSLStringRef dsl_string;
-
-template <> struct ObjTraits<DSLString> {
-  static constexpr DialectType ty{DSL_STRING};
-  using FatRefT = DSLStringRef;
-};
-
-class DSLTypename {};
-
-class DSLTypenameRef : public FatObjRef<DSLTypename> {
-public:
-  constexpr DSLTypenameRef()
-      : FatObjRef(ObjID(0), static_cast<DSLTypename *>(nullptr)) {}
-};
-
 inline constexpr DSLTypenameRef dsl_typename;
-
-template <> struct ObjTraits<DSLTypename> {
-  static constexpr DialectType ty{DSL_TYPENAME};
-  using FatRefT = DSLTypenameRef;
-};
 
 class DSLTypeRef
     : public FatRefUnion<DSLTyRef, DSLTyVarRef, DSLIntRef, DSLUnitRef,
@@ -131,9 +96,9 @@ public:
   using FatRefUnion::FatRefUnion;
   using FatRefUnion::operator=;
 
-  InstrRef getTypeI() const {
+  template <typename T = InstrRef> T getTypeI() const {
     if (auto ref = dyn_as<DSLTyRef>())
-      return ref.getDefI();
+      return ref.getDefI().template dyn_as<T>();
     return nullref;
   }
 };
@@ -160,11 +125,50 @@ template <> struct ObjTraits<DSLVal> {
   using FatRefT = DSLValRef;
 };
 
-class DSLValue : public FatRefUnion<DSLValRef, DSLTypeRef, ConstantRef,
-                                    BlockRef, StringObjRef> {
+enum class DSLBuiltinKind { Int, Uint, Typeof };
+
+class DSLBuiltin {};
+
+class DSLBuiltinRef : public FatObjRef<DSLBuiltin> {
+public:
+  using FatObjRef::FatObjRef;
+  explicit constexpr DSLBuiltinRef(DSLBuiltinKind kind)
+      : FatObjRef(ObjID(unsigned(kind)), static_cast<DSLBuiltin *>(nullptr)) {}
+
+  DSLBuiltinKind getKind() const { return DSLBuiltinKind(getObjID().num); }
+  StringRef getName() const {
+    switch (getKind()) {
+    case DSLBuiltinKind::Int:
+      return "int";
+    case DSLBuiltinKind::Uint:
+      return "uint";
+    case DSLBuiltinKind::Typeof:
+      return "typeof";
+    }
+    dyno_unreachable("");
+  }
+};
+
+template <> struct ObjTraits<DSLBuiltin> {
+  static constexpr DialectType ty{DSL_BUILTIN};
+  using FatRefT = DSLBuiltinRef;
+};
+
+inline constexpr DSLBuiltinRef dsl_int_ctor{DSLBuiltinKind::Int};
+inline constexpr DSLBuiltinRef dsl_uint_ctor{DSLBuiltinKind::Uint};
+inline constexpr DSLBuiltinRef dsl_typeof{DSLBuiltinKind::Typeof};
+
+class DSLValue : public FatRefUnion<DSLValRef, DSLTypeRef, DSLBuiltinRef,
+                                    ConstantRef, BlockRef, StringObjRef> {
 public:
   using FatRefUnion::FatRefUnion;
   using FatRefUnion::operator=;
+
+  template <typename T = InstrRef> T getDefI() const {
+    if (auto ref = dyn_as<DSLValRef>())
+      return ref.getDefI().template dyn_as<T>();
+    return nullref;
+  }
 };
 
 } // namespace dyno

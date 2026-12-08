@@ -20,7 +20,8 @@ using DSLOpcode = SpecificDialectOpcode<DialectID{DIALECT_DSL}>;
   x("tyvar",    DSL_TYVAR,    5) \
   x("bool",     DSL_BOOL,     6) \
   x("string",   DSL_STRING,   7) \
-  x("typename", DSL_TYPENAME, 8)
+  x("typename", DSL_TYPENAME, 8) \
+  x("builtin",  DSL_BUILTIN,  9)
 // clang-format on
 
 #define ENUM_EXPAND(name, ident, idx) ident = idx,

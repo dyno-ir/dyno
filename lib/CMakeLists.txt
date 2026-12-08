@@ -17,6 +17,8 @@ add_library(core STATIC
     dsl/DSLParser.cpp
     dsl/DSLPrinter.cpp
     dsl/passes/Elaborate.cpp
+    dsl/DSLEval.cpp
+    dsl/DSLTypeAnalysis.cpp
 )
 
 add_library(hw STATIC
