@@ -15,23 +15,23 @@ struct BinaryOp {
 } // namespace
 
 static constexpr BinaryOp binaryOps[] = {
-    {DSLLexer::op_star, DSL_MUL, DSLParser::PREC_MUL},
-    {DSLLexer::op_plus, DSL_ADD, DSLParser::PREC_ADD},
-    {DSLLexer::op_minus, DSL_SUB, DSLParser::PREC_ADD},
-    {DSLLexer::op_lsh, DSL_SHL, DSLParser::PREC_SHIFT},
-    {DSLLexer::op_rsh, DSL_SHR, DSLParser::PREC_SHIFT},
-    {DSLLexer::op_lt, DSL_LT, DSLParser::PREC_RELATIONAL},
-    {DSLLexer::op_gt, DSL_GT, DSLParser::PREC_RELATIONAL},
-    {DSLLexer::op_lte, DSL_LE, DSLParser::PREC_RELATIONAL},
-    {DSLLexer::op_gte, DSL_GE, DSLParser::PREC_RELATIONAL},
-    {DSLLexer::op_eqeq, DSL_EQ, DSLParser::PREC_EQUALITY},
-    {DSLLexer::op_neq, DSL_NE, DSLParser::PREC_EQUALITY},
-    {DSLLexer::op_and, DSL_AND, DSLParser::PREC_BIT_AND},
-    {DSLLexer::op_or, DSL_OR, DSLParser::PREC_BIT_OR},
-    {DSLLexer::op_eq, DSL_ASSIGN, DSLParser::PREC_ASSIGN},
-    {DSLLexer::op_colon, DSL_ANNOTATE, DSLParser::PREC_ANNOTATE},
-    {DSLLexer::op_comma, DSL_TUPLE, DSLParser::PREC_TUPLE},
-    {DSLLexer::op_rarrow, DSL_FUNC, DSLParser::PREC_FUNC},
+    {DynoLexer::op_star, DSL_MUL, DSLParser::PREC_MUL},
+    {DynoLexer::op_plus, DSL_ADD, DSLParser::PREC_ADD},
+    {DynoLexer::op_minus, DSL_SUB, DSLParser::PREC_ADD},
+    {DynoLexer::op_lsh, DSL_SHL, DSLParser::PREC_SHIFT},
+    {DynoLexer::op_rsh, DSL_SHR, DSLParser::PREC_SHIFT},
+    {DynoLexer::op_lt, DSL_LT, DSLParser::PREC_RELATIONAL},
+    {DynoLexer::op_gt, DSL_GT, DSLParser::PREC_RELATIONAL},
+    {DynoLexer::op_lte, DSL_LE, DSLParser::PREC_RELATIONAL},
+    {DynoLexer::op_gte, DSL_GE, DSLParser::PREC_RELATIONAL},
+    {DynoLexer::op_eqeq, DSL_EQ, DSLParser::PREC_EQUALITY},
+    {DynoLexer::op_neq, DSL_NE, DSLParser::PREC_EQUALITY},
+    {DynoLexer::op_and, DSL_AND, DSLParser::PREC_BIT_AND},
+    {DynoLexer::op_or, DSL_OR, DSLParser::PREC_BIT_OR},
+    {DynoLexer::op_eq, DSL_ASSIGN, DSLParser::PREC_ASSIGN},
+    {DynoLexer::op_colon, DSL_ANNOTATE, DSLParser::PREC_ANNOTATE},
+    {DynoLexer::op_comma, DSL_TUPLE, DSLParser::PREC_TUPLE},
+    {DynoLexer::op_rarrow, DSL_FUNC, DSLParser::PREC_FUNC},
 };
 
 constexpr DSLParser::Precedence DSLParser::getPrecedence(DialectOpcode opc) {
@@ -45,9 +45,9 @@ constexpr DSLParser::Precedence DSLParser::getPrecedence(DialectOpcode opc) {
 
 constexpr DialectOpcode DSLParser::getUnaryOpc(const Token &tok) {
   switch (tok.type) {
-  case DSLLexer::op_minus:
+  case DynoLexer::op_minus:
     return DSL_NEG;
-  case DSLLexer::op_exmark:
+  case DynoLexer::op_exmark:
     return DSL_NOT;
   default:
     return DialectOpcode::invalid();
@@ -80,33 +80,33 @@ SimpleDebugInfo DSLParser::peekSource() {
 
 static DSLValue getBuiltinValue(uint32_t token) {
   switch (token) {
-  case DSLLexer::kw_int:
+  case DynoLexer::kw_int:
     return dsl_int_ctor;
-  case DSLLexer::kw_uint:
+  case DynoLexer::kw_uint:
     return dsl_uint_ctor;
-  case DSLLexer::kw_typeof:
+  case DynoLexer::kw_typeof:
     return dsl_typeof;
-  case DSLLexer::kw_int32:
+  case DynoLexer::kw_int32:
     return DSLIntRef(32);
-  case DSLLexer::kw_uint32:
+  case DynoLexer::kw_uint32:
     return DSLIntRef(32, false);
-  case DSLLexer::kw_int8:
+  case DynoLexer::kw_int8:
     return DSLIntRef(8);
-  case DSLLexer::kw_int16:
+  case DynoLexer::kw_int16:
     return DSLIntRef(16);
-  case DSLLexer::kw_int64:
+  case DynoLexer::kw_int64:
     return DSLIntRef(64);
-  case DSLLexer::kw_uint8:
+  case DynoLexer::kw_uint8:
     return DSLIntRef(8, false);
-  case DSLLexer::kw_uint16:
+  case DynoLexer::kw_uint16:
     return DSLIntRef(16, false);
-  case DSLLexer::kw_uint64:
+  case DynoLexer::kw_uint64:
     return DSLIntRef(64, false);
-  case DSLLexer::kw_bool:
+  case DynoLexer::kw_bool:
     return dsl_bool;
-  case DSLLexer::kw_string:
+  case DynoLexer::kw_string:
     return dsl_string;
-  case DSLLexer::kw_typename:
+  case DynoLexer::kw_typename:
     return dsl_typename;
   default:
     return nullref;
@@ -121,15 +121,15 @@ DSLParser::ParseResult DSLParser::parseAtom(ExprContext context) {
     return builtin;
   }
   switch (tok.type) {
-  case DSLLexer::op_rbropen: {
+  case DynoLexer::op_rbropen: {
     lex.Pop();
-    if (lex.popIf(DSLLexer::op_rbrclose))
+    if (lex.popIf(DynoLexer::op_rbrclose))
       return dsl_unit;
     DYNO_EXPECT(expr, parseExpr(PREC_NONE, context));
-    DYNO_EXPECT(lex.popExpect(DSLLexer::op_rbrclose));
+    DYNO_EXPECT(lex.popExpect(DynoLexer::op_rbrclose));
     return expr;
   }
-  case DSLLexer::kw_auto:
+  case DynoLexer::kw_auto:
     lex.Pop();
     return build.buildOp(DSL_AUTO, {}).def()->fat();
   case Token::INT_LITERAL: {
@@ -151,12 +151,12 @@ DSLParser::ParseResult DSLParser::parseAtom(ExprContext context) {
     auto constant = ctx.getStore<Constant>().findOrInsert(value);
     return build.buildIntLit(constant, tok.bigIntLit.isSigned).def()->fat();
   }
-  case DSLLexer::kw_true:
-  case DSLLexer::kw_false:
+  case DynoLexer::kw_true:
+  case DynoLexer::kw_false:
     lex.Pop();
     return build
         .buildOp(DSL_BOOL_LIT,
-                 {ConstantRef::fromBool(tok.type == DSLLexer::kw_true)})
+                 {ConstantRef::fromBool(tok.type == DynoLexer::kw_true)})
         .def()
         ->fat();
   case Token::IDENTIFIER: {
@@ -170,23 +170,23 @@ DSLParser::ParseResult DSLParser::parseAtom(ExprContext context) {
     auto str = ctx.getStore<StringObj>().create(std::string(tok.strLit.value));
     return build.buildOp(DSL_STRING_LIT, {str}).def()->fat();
   }
-  case DSLLexer::op_cbropen: {
+  case DynoLexer::op_cbropen: {
     DYNO_EXPECT(block, parseBlock());
     return build.buildBodyOp(DSL_BLOCK, block.as<BlockRef>()).def()->fat();
   }
-  case DSLLexer::kw_struct:
-  case DSLLexer::kw_ir_match: {
+  case DynoLexer::kw_struct:
+  case DynoLexer::kw_ir_match: {
     lex.Pop();
     DYNO_EXPECT(blk, parseBlock());
     DialectOpcode opc =
-        tok.type == DSLLexer::kw_struct ? DSL_STRUCT : DSL_IR_MATCH;
+        tok.type == DynoLexer::kw_struct ? DSL_STRUCT : DSL_IR_MATCH;
     return build.buildBodyOp(opc, blk.as<BlockRef>()).def()->fat();
   }
-  case DSLLexer::kw_if: {
+  case DynoLexer::kw_if: {
     lex.Pop();
     DYNO_EXPECT(cond, parseExpr(PREC_NONE, ExprContext::ControlHeader));
     DYNO_EXPECT(trueBlk, parseBlock());
-    if (lex.popIf(DSLLexer::kw_else)) {
+    if (lex.popIf(DynoLexer::kw_else)) {
       DYNO_EXPECT(falseBlk, parseBlock());
       auto instr = build.buildIfElse(cond, trueBlk.as<BlockRef>(),
                                      falseBlk.as<BlockRef>(), 1);
@@ -216,7 +216,7 @@ DSLParser::ParseResult DSLParser::parseUnary(ExprContext context) {
 DSLParser::ParseResult DSLParser::parseTightPostfix(DSLValue value) {
   while (true) {
     auto source = sourceScope(peekSource());
-    if (lex.popIf(DSLLexer::op_dot)) {
+    if (lex.popIf(DynoLexer::op_dot)) {
       DYNO_EXPECT(name, lex.peekExpect());
       if (name.type != Token::IDENTIFIER)
         return error("expected a member name");
@@ -226,7 +226,7 @@ DSLParser::ParseResult DSLParser::parseTightPostfix(DSLValue value) {
       value = build.buildOp(DSL_ACCESS, {value, label}).def()->fat();
       continue;
     }
-    if (!lex.peekIs(DSLLexer::op_rbropen) ||
+    if (!lex.peekIs(DynoLexer::op_rbropen) ||
         lex.lastState.i != lex.preWhitespaceState.i)
       return value;
     DYNO_EXPECT(arg, parseAtom());
@@ -237,7 +237,7 @@ DSLParser::ParseResult DSLParser::parseTightPostfix(DSLValue value) {
 DSLParser::ParseResult DSLParser::parseFunction(DSLValue pattern,
                                                 Precedence prec) {
   BlockRef body;
-  if (lex.peekIs(DSLLexer::op_cbropen)) {
+  if (lex.peekIs(DynoLexer::op_cbropen)) {
     DYNO_EXPECT(parsed, parseBlock());
     body = parsed.as<BlockRef>();
   } else {
@@ -268,14 +268,14 @@ bool DSLParser::startsArg(const Token &tok) {
   case Token::INT_LITERAL:
   case Token::BIG_INT_LITERAL:
   case Token::STRING_LITERAL:
-  case DSLLexer::op_rbropen:
-  case DSLLexer::kw_struct:
-  case DSLLexer::kw_ir_match:
-  case DSLLexer::kw_if:
-  case DSLLexer::kw_auto:
+  case DynoLexer::op_rbropen:
+  case DynoLexer::kw_struct:
+  case DynoLexer::kw_ir_match:
+  case DynoLexer::kw_if:
+  case DynoLexer::kw_auto:
     return true;
   default:
-    return DSLLexer::isBuiltinVal(tok.type);
+    return DynoLexer::isBuiltinVal(tok.type);
   }
 }
 
@@ -301,7 +301,7 @@ DSLParser::ParseResult DSLParser::parseExpr(Precedence prec,
   while (true) {
     Token tok = lex.Peek();
     SimpleDebugInfo loc = peekSource();
-    if (tok.type == DSLLexer::op_cbropen && prec <= PREC_APPLY &&
+    if (tok.type == DynoLexer::op_cbropen && prec <= PREC_APPLY &&
         context == ExprContext::Normal) {
       DSLValue target = buildOp();
       auto source = sourceScope(loc);
@@ -321,7 +321,7 @@ DSLParser::ParseResult DSLParser::parseExpr(Precedence prec,
     Precedence opcPrec = getPrecedence(opc);
     if (!opc || opcPrec < prec) {
       if (stmtBinding && prevOpc == DSL_ASSIGN &&
-          tok.type == DSLLexer::op_semicolon)
+          tok.type == DynoLexer::op_semicolon)
         prevOpc = stmtBinding;
       return buildOp();
     }
@@ -359,28 +359,28 @@ DSLParser::ParseResult DSLParser::parseExpr(Precedence prec,
 
 DSLParser::ParseResult DSLParser::parseStmt() {
   auto source = sourceScope(peekSource());
-  if (lex.popIf(DSLLexer::kw_return)) {
+  if (lex.popIf(DynoLexer::kw_return)) {
     DSLValue value = dsl_unit;
-    if (!lex.popIf(DSLLexer::op_semicolon)) {
+    if (!lex.popIf(DynoLexer::op_semicolon)) {
       DYNO_EXPECT(expr, parseExpr());
       value = expr;
-      DYNO_EXPECT(lex.popExpect(DSLLexer::op_semicolon));
+      DYNO_EXPECT(lex.popExpect(DynoLexer::op_semicolon));
     }
     build.buildReturn(value);
     return dsl_unit;
   }
-  bool isLet = lex.popIf(DSLLexer::kw_let);
+  bool isLet = lex.popIf(DynoLexer::kw_let);
   DialectOpcode binding = isLet ? DSL_LET : DSL_DEF;
   DYNO_EXPECT(expr, parseExpr(PREC_NONE, ExprContext::Normal, binding));
-  if (!isLet && lex.peekIs(DSLLexer::op_cbrclose)) {
+  if (!isLet && lex.peekIs(DynoLexer::op_cbrclose)) {
     build.buildYield(expr);
     return dsl_unit;
   }
   if (!isLet && expr.is<DSLUnitRef>()) {
-    lex.popIf(DSLLexer::op_semicolon);
+    lex.popIf(DynoLexer::op_semicolon);
     return dsl_unit;
   }
-  DYNO_EXPECT(lex.popExpect(DSLLexer::op_semicolon));
+  DYNO_EXPECT(lex.popExpect(DynoLexer::op_semicolon));
   if (InstrRef def = expr.getDefI(); def && def.isOpc(binding))
     return dsl_unit;
   if (isLet)
@@ -393,7 +393,7 @@ DSLParser::ParseResult DSLParser::parseStmt() {
 DSLParser::ParseResult DSLParser::parseStmts() {
   BlockRef blk = build.cfg.createBlock();
   auto insertion = build.changeInsertIt(blk);
-  while (!lex.peekIs(Token::NONE, DSLLexer::op_cbrclose)) {
+  while (!lex.peekIs(Token::NONE, DynoLexer::op_cbrclose)) {
     DYNO_EXPECT(parseStmt());
   }
   return blk;
@@ -401,9 +401,9 @@ DSLParser::ParseResult DSLParser::parseStmts() {
 
 DSLParser::ParseResult DSLParser::parseBlock() {
   auto source = sourceScope(peekSource());
-  DYNO_EXPECT(lex.popExpect(DSLLexer::op_cbropen));
+  DYNO_EXPECT(lex.popExpect(DynoLexer::op_cbropen));
   DYNO_EXPECT(res, parseStmts());
-  DYNO_EXPECT(lex.popExpect(DSLLexer::op_cbrclose));
+  DYNO_EXPECT(lex.popExpect(DynoLexer::op_cbrclose));
   auto block = res.as<BlockRef>();
   InstrRef terminator = block.getTerminator();
   if (!terminator || !terminator.isOpc(OP_YIELD, OP_RETURN)) {

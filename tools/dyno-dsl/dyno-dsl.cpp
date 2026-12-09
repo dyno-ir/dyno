@@ -20,7 +20,7 @@ CmdLineArg<bool> argParseOnly{std::nullopt, "parse",
                               "Print parser IR without type elaboration.",
                               CmdLineArgFlags::NO_VALUE};
 
-static void printElabError(Context &ctx, DSLLexer &lex,
+static void printElabError(Context &ctx, DynoLexer &lex,
                            const ElabError &error) {
   static constexpr const char *messages[] = {
       "unresolved monomorphic requirements or declaration dependencies",
@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
   if (!mmap)
     report_fatal_error("failed to open file: {}", fileName);
 
-  DSLLexer lex(mmap, std::move(fileName));
+  DynoLexer lex(ctx.getDialectInfos(), mmap, std::move(fileName));
   DSLParser parser(ctx, lex);
   auto res = parser.parse();
   if (!res) {

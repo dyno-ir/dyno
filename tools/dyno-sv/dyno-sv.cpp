@@ -100,7 +100,8 @@ void runScript(Context &ctx, ArrayRef<StringRef> fileNames) {
     MMap mmap{fileName};
     if (!mmap)
       report_fatal_error("failed to open file: {}", fileName);
-    parser.parse(mmap, fileName, flowBlock.end());
+    if (!parser.parse(mmap, fileName, flowBlock.end()))
+      exit(1);
   }
 
   ResolveImportsPass{ctx}.run();
@@ -161,7 +162,8 @@ void test(FatContext &ctx) {
     MMap mmap{fileName};
     if (!mmap)
       report_fatal_error("failed to open file: {}", fileName);
-    parser.parse(mmap, fileName, block.end());
+    if (!parser.parse(mmap, fileName, block.end()))
+      exit(1);
   }
 
   ResolveImportsPass{ctx}.run();

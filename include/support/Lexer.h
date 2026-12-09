@@ -83,7 +83,11 @@ public:
     auto rv = Token{type};
     return rv;
   }
-  static Token makeKeyword(uint32_t type) { return makePlain(type); }
+  static Token makeKeyword(uint32_t type, uint32_t identIdx) {
+    auto rv = makePlain(type);
+    rv.ident.idx = identIdx;
+    return rv;
+  }
   static Token makeIdent(uint32_t identIdx, bool pctIdent = false) {
     auto rv = Token{pctIdent ? PCT_IDENTIFIER : IDENTIFIER};
     rv.ident.idx = identIdx;
@@ -187,14 +191,15 @@ struct Lexer {
 
 private:
   std::optional<Token> peekToken;
-  TwoLevelMap<SSOStringRef, uint32_t> strings = initStrings();
   Vec<StringRef> rvStrings;
+  TwoLevelMap<SSOStringRef, uint32_t> strings = initStrings();
 
   TwoLevelMap<SSOStringRef, uint32_t> initStrings() {
     TwoLevelMap<SSOStringRef, uint32_t> map;
-    size_t i = 0;
-    for (auto kw : keywords)
-      map.insert(kw, i++);
+    for (auto kw : keywords) {
+      map.insert(kw, rvStrings.size());
+      rvStrings.push_back(kw);
+    }
     return map;
   }
 
@@ -485,17 +490,10 @@ public:
       size_t identLen = end - begin;
       std::string_view substr(begin, identLen);
       i += identLen;
-      auto iter = strings.find(substr);
-      if (iter != strings.end()) {
-        if (iter->second < NUM_KEYWORDS)
-          return Token::makeKeyword(TOK_KW_START + iter->second);
-        else
-          return Token::makeIdent(iter->second - NUM_KEYWORDS, pct);
-      } else {
-        rvStrings.push_back(substr);
-        uint32_t idx = (strings[substr] = strings.size());
-        return Token::makeIdent(idx - NUM_KEYWORDS, pct);
-      }
+      uint32_t idx = GetIdentIdx(substr);
+      if (idx < NUM_KEYWORDS)
+        return Token::makeKeyword(TOK_KW_START + idx, idx);
+      return Token::makeIdent(idx, pct);
     }
 
     // Int Literal
@@ -566,27 +564,31 @@ public:
   }
 
   unsigned GetIdentIdx(std::string_view ident) {
-    auto [found, it] = strings.findOrInsert(
-        ident, [&] { return (strings.size() - NUM_KEYWORDS); });
+    auto [found, it] =
+        strings.findOrInsert(ident, [&] { return uint32_t(rvStrings.size()); });
     if (!found)
       rvStrings.emplace_back(ident);
-    return it->second - NUM_KEYWORDS;
+    return it->second;
   }
 
   StringRef GetIdent(unsigned identIdx) { return rvStrings[identIdx]; }
 
+  bool isKeyword(uint32_t type) const {
+    return type >= TOK_KW_START && type < TOK_KW_START + keywords.size();
+  }
+  bool isIdentLike(const Token &tok) const {
+    return tok.type == Token::IDENTIFIER || isKeyword(tok.type);
+  }
+
   StringRef extractEnclosingLine(StringRef input) const {
     assert(input.begin() >= src.begin() && input.end() <= src.end());
     const char *start = input.begin();
-    while (start != src.begin() && *start != '\n')
+    while (start != src.begin() && start[-1] != '\n')
       --start;
 
     const char *end = input.end();
     while (end != src.end() && *end != '\n')
       ++end;
-
-    if (start != end && start != input.begin())
-      ++start;
 
     return StringRef(start, end);
   }
@@ -609,6 +611,18 @@ public:
     } else {
       return {std::move(tok.error())};
     }
+  }
+
+  Result<Token, ParseError> peekExpectIdentLike() {
+    Token tok = Peek();
+    if (!isIdentLike(tok))
+      return {makeExpectedTokenError(tok.type, Token::IDENTIFIER)};
+    return tok;
+  }
+
+  Result<Token, ParseError> popExpectIdentLike() {
+    DYNO_EXPECT(peekExpectIdentLike());
+    return Pop();
   }
 
   void printError(std::ostream &os, const ParseError &error) const {
@@ -661,11 +675,6 @@ public:
     return LazyFormat{[&](std::ostream &os) { printError(os, error); }};
   }
 
-  [[noreturn]] void printErrorOnPeekToken(const char *error, auto &&...args) {
-    printError(
-        makeErrorOnPeekToken(error, std::forward<decltype(args)>(args)...));
-    report_fatal_error();
-  }
   [[nodiscard]] ParseError makeErrorOnPeekToken(const char *error,
                                                 auto &&...args) {
     assert(peekToken);
@@ -696,12 +705,7 @@ public:
     if (type < operators.size()) {
       return operators[type].data();
     }
-    type -= operators.size();
-    if (type < keywords.size()) {
-      return keywords[type].data();
-    }
-    type -= keywords.size();
-    return rvStrings[type].data();
+    return GetIdent(type - operators.size()).data();
   }
 
   template <typename... Ts>

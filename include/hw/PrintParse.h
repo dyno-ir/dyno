@@ -257,7 +257,7 @@ public:
 
       while (!lexer->peekIs(DynoLexer::op_cbrclose)) {
         if (lexer->peekIs(Token::INT_LITERAL)) {
-          reg->numBits = lexer->popEnsure(Token::INT_LITERAL).intLit.value;
+          reg->numBits = lexer->Pop().intLit.value;
           seenNumBits = true;
         } else if (lexer->peekIs(Token::STRING_LITERAL)) {
           auto name = lexer->Pop().strLit.value;
@@ -340,7 +340,8 @@ public:
     case *HW_MEM_PORT: {
       auto ref = ctx->getStore<MemoryPort>().create();
       DYNO_EXPECT(lexer->popExpect(DynoLexer::op_rbropen));
-      ref->delay = lexer->popEnsure(Token::INT_LITERAL).intLit.value;
+      DYNO_EXPECT(delay, lexer->popExpect(Token::INT_LITERAL));
+      ref->delay = delay.intLit.value;
       if (lexer->popIf(DynoLexer::op_comma)) {
         while (!lexer->peekIs(DynoLexer::op_rbrclose)) {
           DYNO_EXPECT(lexer->popExpect(DynoLexer::op_rbropen));
@@ -370,19 +371,17 @@ public:
       while (lexer->peekIs(Token::STRING_LITERAL)) {
         DYNO_EXPECT(tok, lexer->popExpect(Token::STRING_LITERAL));
         DYNO_EXPECT(lexer->popExpect(DynoLexer::op_colon));
-        auto res = list.apply([&](auto &...args) {
-          unsigned i = 0;
-          return ([&] {
-            if (names[i++] == tok.strLit.value) {
-              // todo: non int
-              args = lexer->popEnsure(Token::INT_LITERAL).intLit.value;
-              return true;
-            }
-            return false;
-          }() || ...);
+        size_t keyIdx = Range{names}.find_if([&](const char *name) {
+          return name == tok.strLit.value;
+        }) - names.begin();
+        if (keyIdx == names.size())
+          return lexer->makeErrorOnNextToken("invalid stdcell_info key");
+        // todo: non int
+        DYNO_EXPECT(val, lexer->popExpect(Token::INT_LITERAL));
+        list.apply([&](auto &...args) {
+          size_t i = 0;
+          ((i++ == keyIdx ? void(args = val.intLit.value) : void()), ...);
         });
-        if (!res)
-          return lexer->makeErrorOnPeekToken("invalid stdcell_info key");
         if (!lexer->popIf(DynoLexer::op_comma))
           break;
       }

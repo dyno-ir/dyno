@@ -86,8 +86,7 @@ CONFIG_STRUCT_TYPES(LAMBDA)
 
 struct ConfigParser {
   DynoLexer &lexer;
-  inline bool parseConfigType(void *ptr, ConfigStructType ty,
-                              StringRef data) {
+  inline bool parseConfigType(void *ptr, ConfigStructType ty, StringRef data) {
     switch (ty) {
     case ConfigStructType::BOOL: {
       if (data == "true" || data == "1")
@@ -134,7 +133,7 @@ struct ConfigParser {
     }
     case ConfigStructType::DIALECT_OPCODE: {
       lexer.reset(data);
-      auto opc = lexer.tryPopOpcode();
+      auto opc = lexer.popExpectOpcode();
       if (!opc)
         return false;
       *reinterpret_cast<DialectOpcode *>(ptr) = *opc;
@@ -142,7 +141,7 @@ struct ConfigParser {
     }
     case ConfigStructType::DIALECT_TYPE: {
       lexer.reset(data);
-      auto type = lexer.tryPopType();
+      auto type = lexer.popExpectType();
       if (!type)
         return false;
       *reinterpret_cast<DialectType *>(ptr) = *type;
@@ -150,7 +149,7 @@ struct ConfigParser {
     }
     case ConfigStructType::DIALECT: {
       lexer.reset(data);
-      auto dialect = lexer.tryPopDialect();
+      auto dialect = lexer.popExpectDialect();
       if (!dialect)
         return false;
       *reinterpret_cast<DialectID *>(ptr) = *dialect;

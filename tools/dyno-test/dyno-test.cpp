@@ -95,7 +95,8 @@ int main(int argc, char **argv) {
     MMap mmap{fileName};
     if (!mmap)
       report_fatal_error("failed to open file: {}", fileName);
-    parser.parse(mmap, fileName, block.end());
+    if (!parser.parse(mmap, fileName, block.end()))
+      return 1;
   }
 
   ResolveImportsPass{ctx}.run();

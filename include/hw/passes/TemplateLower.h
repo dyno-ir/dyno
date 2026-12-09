@@ -39,7 +39,7 @@ private:
     DynoLexer lexer{ctx.getDialectInfos(), ArrayRef<char>::emptyRef(), ""};
     for (auto [opc, modNm] : Range{moduleNmRange}.pairwise()) {
       lexer.reset(opc);
-      auto parsedOpc = lexer.popOpcode();
+      auto parsedOpc = lexer.popExpectOpcode();
       if (!parsedOpc)
         report_fatal_error("invalid opcode key: \"{}\"", opc);
       map[modNm] = *parsedOpc;

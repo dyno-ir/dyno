@@ -78,7 +78,8 @@ int main(int argc, char **argv) {
     MetaParser metaParser{ctx};
     if (!flowFile)
       report_fatal_error("failed to open file: {}", flowFileName);
-    metaParser.parse(flowFile, flowFileName, flowBlock.end());
+    if (!metaParser.parse(flowFile, flowFileName, flowBlock.end()))
+      return 1;
 
     SmallVec<void *, 1> passCtorArgs{reinterpret_cast<void *>(&ctx)};
     MetaPassPipelineInterpreter interp{ctx, passCtorArgs};

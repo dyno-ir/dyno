@@ -49,7 +49,7 @@ protected:
   Result<FatDynObjRef<>, ParseError> parseObject(ArrayRef<char> name,
                                                  bool isDef) {
     // auto state = lexer->getState();
-    DYNO_EXPECT(type, lexer->popType());
+    DYNO_EXPECT(type, lexer->popExpectType());
     auto fn = interfaces.template getVal<obj_parse_fn>(type.getDialectID());
     assert(fn);
     auto res = fn(type, std::string_view{name}, isDef);
@@ -92,7 +92,7 @@ protected:
       } else {
 
         // todo: remove (legacy format support)
-        if (lexer->peekType()) {
+        if (lexer->peekExpectType()) {
           DYNO_EXPECT(unusedObj, parseObject(ArrayRef(identStr), true));
           ctx.destroy(unusedObj);
         }
@@ -124,7 +124,7 @@ public:
       return ParseOperand{ref, true};
     }
 
-    if (lexer->peekType()) {
+    if (lexer->peekExpectType()) {
       DYNO_EXPECT(ref, parseObject(ArrayRef<char>::emptyRef(), false));
       return ParseOperand{ref, false};
     }
@@ -211,7 +211,7 @@ protected:
   Result<InstrRef, ParseError> parseInstr() {
     auto startLineCol = lexer->getStartOfPeekTokenLineCol();
 
-    DYNO_EXPECT(opc, lexer->popOpcode());
+    DYNO_EXPECT(opc, lexer->popExpectOpcode());
 
     SmallVec<FatDynObjRef<>, 16> operands;
     unsigned numDefs = 0;
@@ -222,7 +222,7 @@ protected:
     // or a valid object type (anon use)
     while (lexer->peekIs(DynoLexer::op_hash, DynoLexer::op_colon,
                          Token::PCT_IDENTIFIER) ||
-           lexer->peekType()) {
+           lexer->peekExpectType()) {
       DYNO_EXPECT(op, parseOperand());
       if (op.isDef) {
         if (numDefs != operands.size()) {
@@ -250,14 +250,14 @@ protected:
     ib.other();
     ib.addRefs(Range{operands.begin() + numDefs, operands.end()});
 
-    if (lexer->popIf(DynoLexer::op_abropen)) {
+    if (lexer->popIf(DynoLexer::op_sbropen)) {
       while (lexer->peekIs(Token::STRING_LITERAL)) {
         DYNO_EXPECT(parseSourceLoc(instr));
 
         if (!lexer->popIf(DynoLexer::op_comma))
           break;
       }
-      DYNO_EXPECT(lexer->popExpect(DynoLexer::op_abrclose));
+      DYNO_EXPECT(lexer->popExpect(DynoLexer::op_sbrclose));
     }
 
     while (lexer->popIf(DynoLexer::op_semicolon))
@@ -273,44 +273,32 @@ protected:
     return instr;
   }
 
-public:
-  void parse(ArrayRef<char> src, std::string fileName) {
-    auto val = lexer.emplace(ctx.getDialectInfos(), src, std::move(fileName));
-
+  bool parseInstrs(auto &&onInstr) {
     while (!lexer->peekIs(Token::NONE)) {
-      if (auto res = parseInstr(); !res) {
-        lexer->printError(res.error());
-        report_fatal_error();
+      auto instr = parseInstr();
+      if (!instr) {
+        lexer->printError(instr.error());
+        return false;
       }
+      onInstr(*instr);
     }
+    return true;
+  }
+
+public:
+  [[nodiscard]] bool parse(ArrayRef<char> src, std::string fileName) {
+    auto val = lexer.emplace(ctx.getDialectInfos(), src, std::move(fileName));
+    return parseInstrs([](InstrRef) {});
   }
 
   // parse, inserting into before iter
-  void parse(ArrayRef<char> src, std::string fileName,
-             BlockRef_iterator<true> insert) {
+  [[nodiscard]] bool parse(ArrayRef<char> src, std::string fileName,
+                           BlockRef_iterator<true> insert) {
     auto val = lexer.emplace(ctx.getDialectInfos(), src, std::move(fileName));
-
-    while (!lexer->peekIs(Token::NONE)) {
-      if (auto instr = parseInstr(); !instr) {
-        lexer->printError(instr.error());
-        report_fatal_error();
-      } else
-        insert.insertPrev(*instr);
-    }
+    bool ok = parseInstrs([&](InstrRef instr) { insert.insertPrev(instr); });
     identMap.clear();
     forwardDef.clear();
-  }
-
-  // Parse a single instruction. Lexer must be initialized by caller.
-  InstrRef parseSingle() {
-    if (lexer->peekIs(Token::NONE))
-      return nullref;
-    if (auto res = parseInstr(); !res) {
-      lexer->printError(res.error());
-      report_fatal_error();
-    } else {
-      return *res;
-    }
+    return ok;
   }
 
   void reset() { identMap.clear(); }
@@ -356,14 +344,13 @@ public:
       SSOStringRef nm = name;
       Optional<DialectType> type = nullopt;
       if (base.lexer->popIf(DynoLexer::op_rbropen)) {
-        nm = base.lexer->popEnsure(Token::STRING_LITERAL).strLit.value;
+        DYNO_EXPECT(nmTok, base.lexer->popExpect(Token::STRING_LITERAL));
+        nm = nmTok.strLit.value;
         if (base.lexer->popIf(DynoLexer::op_comma)) {
-          if (auto t = base.lexer->popType())
-            type = *t;
-          else
-            return base.lexer->makeErrorOnPeekToken("expected dyno type");
+          DYNO_EXPECT(symbolType, base.lexer->popExpectType());
+          type = symbolType;
         }
-        base.lexer->popEnsure(DynoLexer::op_rbrclose);
+        DYNO_EXPECT(base.lexer->popExpect(DynoLexer::op_rbrclose));
       }
       auto symb = base.ctx.getStore<Symbol>().findOrInsert(nm);
       if (type != nullopt) {

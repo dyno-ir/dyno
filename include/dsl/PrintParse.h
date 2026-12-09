@@ -103,7 +103,7 @@ public:
       return dsl_typename;
     case DSL_BUILTIN.type: {
       DYNO_EXPECT(lexer.popExpect(DynoLexer::op_rbropen));
-      DYNO_EXPECT(name, lexer.popExpect(Token::IDENTIFIER));
+      DYNO_EXPECT(name, lexer.popExpectIdentLike());
       std::string_view builtin = lexer.GetIdent(name.ident.idx);
       DYNO_EXPECT(lexer.popExpect(DynoLexer::op_rbrclose));
       for (auto ref : {dsl_int_ctor, dsl_uint_ctor, dsl_typeof})

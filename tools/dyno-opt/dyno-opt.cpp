@@ -108,7 +108,8 @@ int main(int argc, char **argv) {
   MMap mmap{fileName};
   if (!mmap)
     report_fatal_error("failed to open file: {}", fileName);
-  parser.parse(mmap, fileName);
+  if (!parser.parse(mmap, fileName))
+    return 1;
   dumpCtx(ctx);
 
   MetaParser metaParser{ctx};
@@ -117,7 +118,8 @@ int main(int argc, char **argv) {
   MMap flowFile{flowFileName};
   if (!flowFile)
     report_fatal_error("failed to open file: {}", flowFileName);
-  metaParser.parse(flowFile, flowFileName, flowBlock.end());
+  if (!metaParser.parse(flowFile, flowFileName, flowBlock.end()))
+    return 1;
 
   SmallVec<void *, 1> passCtorArgs{reinterpret_cast<void *>(&ctx)};
   FatDynObjRef<> arg = nullref;

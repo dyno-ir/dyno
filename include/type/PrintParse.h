@@ -162,8 +162,6 @@ public:
 
 class TypeDialectParser {
   ParserBase &base;
-  uint32_t structKW;
-  uint32_t enumKW;
   VectorLUT<BaseTypeRef> baseTypeKWs;
 
   Result<FatTypeRef, ParseError> parseStructType() {
@@ -227,7 +225,7 @@ class TypeDialectParser {
     auto *lexer = &*base.lexer;
     auto *ctx = &base.ctx;
 
-    DYNO_EXPECT(lexer->popExpect(DynoLexer::op_abropen));
+    DYNO_EXPECT(lexer->popExpect(DynoLexer::op_sbropen));
     DYNO_EXPECT(startOperand, base.parseOperand());
 
     DynObjRef start = nullref;
@@ -239,7 +237,7 @@ class TypeDialectParser {
       len = lenOperand.ref;
     }
 
-    DYNO_EXPECT(lexer->popExpect(DynoLexer::op_abrclose));
+    DYNO_EXPECT(lexer->popExpect(DynoLexer::op_sbrclose));
     auto &store = ctx->getStore<ArrayTypeObj>();
     ArrayTypeObj obj{start, len, elemType.as<TypeRef>()};
     return store.create(obj);
@@ -256,7 +254,7 @@ class TypeDialectParser {
 
   Result<FatTypeRef, ParseError> parseBaseType() {
     auto &lexer = *base.lexer;
-    DYNO_EXPECT(identTok, lexer.peekExpect(Token::IDENTIFIER));
+    DYNO_EXPECT(identTok, lexer.peekExpectIdentLike());
     auto it = baseTypeKWs.find(identTok.ident.idx);
     if (!it)
       return lexer.makeErrorOnPeekToken("invalid base type: {}",
@@ -278,11 +276,6 @@ public:
 
   void registerKWs() {
     baseTypeKWs.clear();
-
-    // fake keywords, these are actually idents. this is to avoid registering
-    // in DynoLexer and thus excluding from ident usage elsewhere.
-    structKW = base.lexer->GetIdentIdx("struct");
-    enumKW = base.lexer->GetIdentIdx("enum");
     auto &baseTypeNames = base.ctx.getCtx<TypeDialectContext>().baseTypeNames;
     for (auto [dialectID, dial] : Range{baseTypeNames.getRaw()}.enumerate()) {
       if (dial.empty())
@@ -330,32 +323,25 @@ public:
 
     // named, go back up to root parser
     if (lex.peekIs(Token::PCT_IDENTIFIER)) {
-      auto rv = base.parseOperand();
-      if (!rv) {
-        base.lexer->printError(rv.error());
-        report_fatal_error("expected identifier");
-      }
-      if (!rv.value().ref.is<FatTypeRef>())
-        base.lexer->printErrorOnPeekToken("expected type");
-      auto ref = rv.value().ref.as<FatTypeRef>();
-      while (lex.peekIs(DynoLexer::op_abropen)) {
+      auto state = lex.getState();
+      DYNO_EXPECT(operand, base.parseOperand());
+      auto ref = operand.ref.dyn_as<FatTypeRef>();
+      if (!ref)
+        return lex.makeErrorStartingAtToLast(state, "expected type");
+      while (lex.peekIs(DynoLexer::op_sbropen)) {
         DYNO_EXPECT(next, parseArrayTypeImpl(ref));
         ref = next;
       }
       return ref;
     }
 
-    if (lex.peekIs(Token::IDENTIFIER)) {
-      auto ident = lex.Peek();
-      if (ident.ident.idx == structKW) {
-        return parseStructType();
-      } else if (ident.ident.idx == enumKW) {
-        return parseEnumType();
-      }
-    }
+    if (lex.popIf(DynoLexer::kw_struct))
+      return parseStructType();
+    if (lex.popIf(DynoLexer::kw_enum))
+      return parseEnumType();
     DYNO_EXPECT(base, parseBaseType());
     FatTypeRef iter = base;
-    while (lex.peekIs(DynoLexer::op_abropen)) {
+    while (lex.peekIs(DynoLexer::op_sbropen)) {
       DYNO_EXPECT(next, parseArrayTypeImpl(iter));
       iter = next;
     }

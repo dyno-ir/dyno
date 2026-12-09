@@ -33,7 +33,8 @@ public:
     HWParser parser{ctx};
     ctx.getStore<Module>().createHooks.emplace_back(
         [&](ModuleRef ref) { ref->ignore = !config.newModulesActive; });
-    parser.parse(mmap, config.path);
+    if (!parser.parse(mmap, config.path))
+      report_fatal_error();
     ctx.getStore<Module>().createHooks.pop_back();
   }
 
