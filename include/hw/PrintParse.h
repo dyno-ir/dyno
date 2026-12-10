@@ -12,7 +12,6 @@
 #include "hw/Module.h"
 #include "hw/Register.h"
 #include "hw/StdCellInfo.h"
-#include "support/ASAN.h"
 #include "support/CallableRef.h"
 #include "support/ErrorRecovery.h"
 #include "support/Lexer.h"
@@ -59,10 +58,6 @@ public:
     case HW_WIRE.type: {
       WireRef asWire = ref.as<WireRef>();
       str << "wire";
-      if (ASAN_REGION_IS_POISONED((void *)asWire.getPtr(), sizeof(Wire))) {
-        str << "(POISONED)";
-        break;
-      }
       if (asWire->numBits.isReg() && base->ctx) {
         str << "(";
         base->printRefOrUse(base->ctx->resolve(asWire->numBits.getReg()));
