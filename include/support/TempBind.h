@@ -75,6 +75,7 @@ template <typename T, auto InitFunc> class Init : public T {
 public:
   using T::T;
   constexpr Init(const T &t) : T(t) {}
+  constexpr Init(T &&t) : T(std::move(t)) {}
   constexpr Init() : T(InitFunc()) {}
 };
 

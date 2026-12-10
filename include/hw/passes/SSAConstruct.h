@@ -5,6 +5,7 @@
 #include "dyno/Obj.h"
 #include "dyno/ObjMap.h"
 #include "dyno/Pass.h"
+#include "dyno/SparseObjMap.h"
 #include "hw/AutoDebugInfo.h"
 #include "hw/HWAbstraction.h"
 #include "hw/HWInstr.h"
@@ -12,6 +13,7 @@
 #include "hw/HWValue.h"
 #include "hw/IDs.h"
 #include "hw/LoadStore.h"
+#include "hw/Register.h"
 #include "hw/analysis/RegisterValue.h"
 #include "op/IDs.h"
 #include "op/StructuredControlFlow.h"
@@ -75,7 +77,7 @@ private:
     }
   };
 
-  ObjMapVec<Register, RegState> regMap;
+  SparseObjMap<Register, RegState> regMap;
 
   InstrRef resolve(ObjRef<Instr> ref) {
     if (!ref)
@@ -110,7 +112,7 @@ public:
 
     // could save on copying with a copy-on-write version of RegisterValue
     SmallVec<std::pair<ObjRef<Register>, RegisterValue>, 4> priorValues;
-    for (auto [obj, regState] : regMap) {
+    for (auto &[obj, regState] : regMap) {
       if (regState.has(startDepth)) {
         auto &value = regState.get();
         assert(value.frags.data());
@@ -141,7 +143,7 @@ public:
     rv.yieldVals.resize(wayBlocks.size());
 
     // todo: better data structure, don't iter thru all regs
-    for (auto [obj, regState] : regMap) {
+    for (auto &[obj, regState] : regMap) {
       if (regState.stack.empty())
         continue;
       auto topDepth = regState.stack.back().depth;
@@ -221,7 +223,7 @@ public:
 
     // similar to do while but yield values are union of stores in cond and
     // body.
-    for (auto [obj, state] : regMap) {
+    for (auto &[obj, state] : regMap) {
       // entire register unmodified in parent or body.
       if (state.stack.empty() || state.stack.back().depth < startDepth)
         continue;
@@ -339,7 +341,7 @@ public:
         yieldVals;
     SmallVec<HWValue, 4> materializedYieldVals(yieldVals.size());
     SmallVec<WireRef, 4> unyieldWires;
-    for (auto [obj, state] : regMap) {
+    for (auto &[obj, state] : regMap) {
       // entire register unmodified in body.
       if (state.has(startDepth)) {
         // for next pass: expose state of untouched (invariant) reg to
@@ -439,7 +441,7 @@ public:
   void dumpState() {
     DYNO_DBG("SSAConstruct", {
       dbgs() << "state at depth " << depth << "\n";
-      for (auto [obj, state] : regMap) {
+      for (auto &[obj, state] : regMap) {
         if (!state.has(depth))
           continue;
 
@@ -654,7 +656,7 @@ public:
           runOnBlock(proc, block);
 
           // done, erase block's values from stack.
-          for (auto [obj, state] : regMap) {
+          for (auto &[obj, state] : regMap) {
             if (state.has(depth))
               state.stack.pop_back();
             assert(state.stack.size() <= depth &&
@@ -701,7 +703,7 @@ public:
         runOnBlock(proc, block);
 
         // Clear body state.
-        for (auto [obj, state] : regMap) {
+        for (auto &[obj, state] : regMap) {
           if (state.has(bodyDepth))
             state.stack.pop_back();
           assert(state.stack.size() <= depth &&
@@ -759,7 +761,7 @@ public:
 
     if (depth == 0) {
       build.setInsertPoint(proc.block().end());
-      for (auto [obj, regState] : regMap) {
+      for (auto &[obj, regState] : regMap) {
         if (regState.stack.empty())
           continue;
         auto &state = regState.get();
@@ -806,10 +808,6 @@ public:
     }
 
     for (auto obj : Range{destroyList}.reverse()) {
-      // DEBUG("SSAConstruct", {
-      //   dbgs() << "depth=" << depth << ", destroying: ";
-      //   dumpObj(obj);
-      // })
       build.destroyObj(obj);
     }
   }
@@ -846,6 +844,10 @@ public:
     auto tok = autoDebugInfo.emplace(ctx);
     isNewInstr.clear();
     isNewInstr.resize(ctx.getStore<Instr>().numIDs());
+
+    ctx.getStore<Register>().destroyHooks.emplace_back(
+        [&](RegisterRef reg) { regMap.erase_if_exists(reg); });
+
     auto &createHooks = ctx.getStore<Instr>().createHooks;
     auto hookSize = createHooks.size();
 
@@ -855,6 +857,7 @@ public:
 
     runFunc();
     createHooks.resize(hookSize);
+    ctx.getStore<Register>().destroyHooks.pop_back();
   }
 
   void run() {
