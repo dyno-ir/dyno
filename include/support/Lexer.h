@@ -677,13 +677,6 @@ public:
 
   [[nodiscard]] ParseError makeErrorOnPeekToken(const char *error,
                                                 auto &&...args) {
-    assert(peekToken);
-    return ParseError{Format{error, std::forward<decltype(args)>(args)...},
-                      lastState.i, state.i, state.lineNumber};
-  }
-
-  [[nodiscard]] ParseError makeErrorOnNextToken(const char *error,
-                                                auto &&...args) {
     if (!peekToken)
       Peek();
     return ParseError{Format{error, std::forward<decltype(args)>(args)...},

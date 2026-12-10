@@ -176,7 +176,7 @@ public:
     if (!isDefault[type.getDialectID()]) {
       str << dialectI[type.getDialectID()]->name << ".";
     }
-    str << tyI[type.getDialectID()][type.getTypeID()].name;
+    str << tyI[type].name;
   }
 
   void printOpcodeDefault(InstrRef ref) {

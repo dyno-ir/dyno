@@ -29,7 +29,7 @@ protected:
   UnsizedBitSet<Vec<uint64_t>> forwardDef;
 
 public:
-  TempBindVal<DynoLexer> lexer;
+  TempBindPtr<DynoLexer> lexer;
   using obj_parse_fn = CallableRef<Result<FatDynObjRef<>, ParseError>(
       DialectType type, ArrayRef<char> name, bool isDef)>;
   Interfaces<NUM_DIALECTS, obj_parse_fn> interfaces;
@@ -287,14 +287,16 @@ protected:
 
 public:
   [[nodiscard]] bool parse(ArrayRef<char> src, std::string fileName) {
-    auto val = lexer.emplace(ctx.getDialectInfos(), src, std::move(fileName));
+    DynoLexer lex(ctx.getDialectInfos(), src, std::move(fileName));
+    auto bound = lexer.bind(&lex);
     return parseInstrs([](InstrRef) {});
   }
 
   // parse, inserting into before iter
   [[nodiscard]] bool parse(ArrayRef<char> src, std::string fileName,
                            BlockRef_iterator<true> insert) {
-    auto val = lexer.emplace(ctx.getDialectInfos(), src, std::move(fileName));
+    DynoLexer lex(ctx.getDialectInfos(), src, std::move(fileName));
+    auto bound = lexer.bind(&lex);
     bool ok = parseInstrs([&](InstrRef instr) { insert.insertPrev(instr); });
     identMap.clear();
     forwardDef.clear();

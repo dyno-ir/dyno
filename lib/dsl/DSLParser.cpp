@@ -1,5 +1,6 @@
 #include "dsl/DSLParser.h"
 #include "dsl/DSLInstr.h"
+#include "op/StructuredControlFlow.h"
 #include "op/IDs.h"
 #include <algorithm>
 #include <limits>
@@ -11,6 +12,11 @@ struct BinaryOp {
   uint32_t token;
   DialectOpcode opc;
   DSLParser::Precedence prec;
+};
+struct RegexOp {
+  uint32_t token;
+  DialectOpcode opc;
+  DSLParser::RegexPrecedence prec;
 };
 } // namespace
 
@@ -32,6 +38,13 @@ static constexpr BinaryOp binaryOps[] = {
     {DynoLexer::op_colon, DSL_ANNOTATE, DSLParser::PREC_ANNOTATE},
     {DynoLexer::op_comma, DSL_TUPLE, DSLParser::PREC_TUPLE},
     {DynoLexer::op_rarrow, DSL_FUNC, DSLParser::PREC_FUNC},
+};
+static constexpr RegexOp regexOps[] = {
+    {DynoLexer::op_comma, DSL_REGEX_SEQ, DSLParser::REGEX_PREC_SEQ},
+    {DynoLexer::op_slash, DSL_REGEX_UNORDERED, DSLParser::REGEX_PREC_UNORDERED},
+    {DynoLexer::op_or, DSL_REGEX_OR, DSLParser::REGEX_PREC_OR},
+    {DynoLexer::op_star, DSL_REGEX_STAR, DSLParser::REGEX_PREC_POSTFIX},
+    {DynoLexer::op_plus, DSL_REGEX_PLUS, DSLParser::REGEX_PREC_POSTFIX},
 };
 
 constexpr DSLParser::Precedence DSLParser::getPrecedence(DialectOpcode opc) {
@@ -108,6 +121,14 @@ static DSLValue getBuiltinValue(uint32_t token) {
     return dsl_string;
   case DynoLexer::kw_typename:
     return dsl_typename;
+  case DynoLexer::kw_ir_ref:
+    return dsl_ir_ref_ty;
+  case DynoLexer::kw_ir_opcode:
+    return dsl_ir_opcode_ty;
+  case DynoLexer::kw_ir_update:
+    return dsl_ir_update_ty;
+  case DynoLexer::kw_ir_pattern:
+    return dsl_ir_pattern_ty;
   default:
     return nullref;
   }
@@ -174,27 +195,23 @@ DSLParser::ParseResult DSLParser::parseAtom(ExprContext context) {
     DYNO_EXPECT(block, parseBlock());
     return build.buildBodyOp(DSL_BLOCK, block.as<BlockRef>()).def()->fat();
   }
-  case DynoLexer::kw_struct:
-  case DynoLexer::kw_ir_match: {
+  case DynoLexer::kw_struct: {
     lex.Pop();
     DYNO_EXPECT(blk, parseBlock());
-    DialectOpcode opc =
-        tok.type == DynoLexer::kw_struct ? DSL_STRUCT : DSL_IR_MATCH;
-    return build.buildBodyOp(opc, blk.as<BlockRef>()).def()->fat();
+    return build.buildBodyOp(DSL_STRUCT, blk.as<BlockRef>()).def()->fat();
   }
-  case DynoLexer::kw_if: {
+  case DynoLexer::kw_ir_match:
+  case DynoLexer::kw_ir_emit:
     lex.Pop();
-    DYNO_EXPECT(cond, parseExpr(PREC_NONE, ExprContext::ControlHeader));
-    DYNO_EXPECT(trueBlk, parseBlock());
-    if (lex.popIf(DynoLexer::kw_else)) {
-      DYNO_EXPECT(falseBlk, parseBlock());
-      auto instr = build.buildIfElse(cond, trueBlk.as<BlockRef>(),
-                                     falseBlk.as<BlockRef>(), 1);
-      return instr.getYieldValue()->fat();
-    }
-    build.buildIf(cond, trueBlk.as<BlockRef>());
-    return dsl_unit;
-  }
+    return parseIRBlock(tok.type == DynoLexer::kw_ir_match ? DSL_IR_MATCH
+                                                           : DSL_IR_EMIT);
+  case DynoLexer::kw_ir_reject:
+    lex.Pop();
+    return build.buildOp(DSL_IR_REJECT, {}).def()->fat();
+  case DynoLexer::kw_cpp_macro:
+    return parseCppMacro();
+  case DynoLexer::kw_if:
+    return parseIf();
   default:
     return error("unexpected token in expression");
   }
@@ -271,6 +288,9 @@ bool DSLParser::startsArg(const Token &tok) {
   case DynoLexer::op_rbropen:
   case DynoLexer::kw_struct:
   case DynoLexer::kw_ir_match:
+  case DynoLexer::kw_ir_emit:
+  case DynoLexer::kw_ir_reject:
+  case DynoLexer::kw_cpp_macro:
   case DynoLexer::kw_if:
   case DynoLexer::kw_auto:
     return true;
@@ -315,7 +335,8 @@ DSLParser::ParseResult DSLParser::parseExpr(Precedence prec,
       continue;
     }
     DialectOpcode opc = getBinaryOpc(tok);
-    bool application = !opc && startsArg(tok);
+    bool application =
+        !opc && !operands[0].is<DSLUnitRef>() && startsArg(tok);
     if (application)
       opc = DSL_APPLY;
     Precedence opcPrec = getPrecedence(opc);
@@ -385,9 +406,44 @@ DSLParser::ParseResult DSLParser::parseStmt() {
     return dsl_unit;
   if (isLet)
     return error("expected a binding with an initializer");
+  if (expr.getDefI<DSLAnnotateInstrRef>()) {
+    build.buildOp(DSL_DEF, {expr});
+    return dsl_unit;
+  }
   build.buildOp(DSL_LET,
                 {ctx.getStore<StringObj>().create(StringRef("_")), expr});
   return dsl_unit;
+}
+
+DSLParser::ParseResult DSLParser::parseIf() {
+  auto source = sourceScope(peekSource());
+  DYNO_EXPECT(lex.popExpect(DynoLexer::kw_if));
+  DYNO_EXPECT(cond, parseExpr(PREC_NONE, ExprContext::ControlHeader));
+  DYNO_EXPECT(trueBlk, parseBlock());
+  if (!lex.popIf(DynoLexer::kw_else)) {
+    build.buildIf(cond, trueBlk.as<BlockRef>());
+    return dsl_unit;
+  }
+  BlockRef falseBlk = nullref;
+  if (lex.peekIs(DynoLexer::kw_if)) {
+    falseBlk = build.cfg.createBlock();
+    auto insertion = build.changeInsertIt(falseBlk);
+    DYNO_EXPECT(value, parseIf());
+    build.buildYield(value);
+  } else {
+    DYNO_EXPECT(blk, parseBlock());
+    falseBlk = blk.as<BlockRef>();
+  }
+  auto yieldsValue = [](BlockRef blk) {
+    InstrRef yield = getBlockYield(blk);
+    return yield && !yield.as<DSLYieldInstrRef>().getValue().is<DSLUnitRef>();
+  };
+  bool hasValue = yieldsValue(trueBlk.as<BlockRef>());
+  if (hasValue != yieldsValue(falseBlk))
+    return error("expected all or no if branches to yield a value");
+  auto instr =
+      build.buildIfElse(cond, trueBlk.as<BlockRef>(), falseBlk, hasValue);
+  return hasValue ? instr.getYieldValue()->fat() : DSLValue(dsl_unit);
 }
 
 DSLParser::ParseResult DSLParser::parseStmts() {
@@ -411,4 +467,150 @@ DSLParser::ParseResult DSLParser::parseBlock() {
     build.buildYield(dsl_unit);
   }
   return res;
+}
+
+DSLParser::ParseResult DSLParser::parseIRBlock(DialectOpcode opc) {
+  DYNO_EXPECT(lex.popExpect(DynoLexer::op_cbropen));
+  BlockRef blk = build.cfg.createBlock();
+  {
+    auto insertion = build.changeInsertIt(blk);
+    while (!lex.popIf(DynoLexer::op_cbrclose)) {
+      auto source = sourceScope(peekSource());
+      DYNO_EXPECT(irOpc, parseRegex(REGEX_PREC_NAME, true));
+      SmallVec<DSLValue, 2> others{irOpc};
+      if (!lex.peekIs(Token::NONE, DynoLexer::op_cbrclose,
+                      DynoLexer::op_semicolon)) {
+        DYNO_EXPECT(ops, parseRegex(REGEX_PREC_SEQ, false));
+        others.push_back(ops);
+      }
+      lex.popIf(DynoLexer::op_semicolon);
+      build.buildOp(DSL_IR_PAT_INSTR, others);
+    }
+  }
+  return build.buildBodyOp(opc, blk).def()->fat();
+}
+
+DSLParser::ParseResult DSLParser::parseRegex(RegexPrecedence prec,
+                                             bool opcPos) {
+  DYNO_EXPECT(lhs, parseIRAtom(opcPos));
+  DialectOpcode prevOpc = DialectOpcode::invalid();
+  SimpleDebugInfo opLoc;
+  SmallVec<DSLValue, 4> operands{lhs};
+  auto buildOp = [&]() -> DSLValue {
+    if (prevOpc) {
+      auto source = sourceScope(opLoc);
+      operands = {buildValue(prevOpc, operands)};
+      prevOpc = DialectOpcode::invalid();
+    }
+    return operands[0];
+  };
+  while (true) {
+    auto op =
+        std::find_if(std::begin(regexOps), std::end(regexOps),
+                     [&](RegexOp entry) { return lex.peekIs(entry.token); });
+    if (op == std::end(regexOps) || op->prec < prec)
+      return buildOp();
+    SimpleDebugInfo loc = peekSource();
+    lex.Pop();
+    if (prevOpc != op->opc)
+      buildOp();
+    if (op->prec == REGEX_PREC_POSTFIX) {
+      auto source = sourceScope(loc);
+      operands = {buildValue(op->opc, {operands[0]})};
+      continue;
+    }
+    DYNO_EXPECT(rhs, parseRegex(RegexPrecedence(op->prec + 1), opcPos));
+    prevOpc = op->opc;
+    opLoc = loc;
+    operands.push_back(rhs);
+  }
+}
+
+DSLParser::ParseResult DSLParser::parseIRAtom(bool opcPos) {
+  auto source = sourceScope(peekSource());
+  DYNO_EXPECT(tok, lex.peekExpect());
+  bool named = tok.type == Token::PCT_IDENTIFIER;
+  StringRef ident = lex.isIdentLike(tok) || named ? lex.GetIdent(tok.ident.idx)
+                                                  : StringRef("");
+  if (lex.popIf(DynoLexer::op_dot))
+    return buildValue(DSL_REGEX_ANY, {});
+  if (lex.popIf(DynoLexer::op_hash)) {
+    DYNO_EXPECT(lex.peekExpect(Token::INT_LITERAL, Token::BIG_INT_LITERAL));
+    DYNO_EXPECT(literal, parseAtom());
+    return buildValue(DSL_IR_PAT_OBJ, {literal});
+  }
+  if (lex.popIf(DynoLexer::op_rbropen)) {
+    if (lex.popIf(DynoLexer::op_rbrclose))
+      return buildValue(DSL_REGEX_SEQ, {});
+    DYNO_EXPECT(inner, parseRegex(REGEX_PREC_SEQ, opcPos));
+    DYNO_EXPECT(lex.popExpect(DynoLexer::op_rbrclose));
+    return inner;
+  }
+  if (named) {
+    lex.Pop();
+    auto &strings = ctx.getStore<StringObj>();
+    if (lex.popIf(DynoLexer::op_colon)) {
+      DYNO_EXPECT(pattern, parseRegex(REGEX_PREC_NAME, opcPos));
+      return buildValue(
+          DSL_REGEX_NAME,
+          {pattern, strings.create(std::string(ident.substr(1)))});
+    }
+    DSLValue value = nullref;
+    for (auto it = ident.begin() + 1; it <= ident.end(); ++it) {
+      auto dot = std::find(it, ident.end(), '.');
+      auto label = strings.create(std::string(it, dot));
+      value = value ? buildValue(DSL_ACCESS, {value, label})
+                    : buildValue(DSL_VAR, {label});
+      it = dot;
+    }
+    return value;
+  }
+  if (ident == "def" || ident == "use") {
+    lex.Pop();
+    DYNO_EXPECT(lex.peekExpect(DynoLexer::op_rbropen));
+    DYNO_EXPECT(inner, parseIRAtom(opcPos));
+    return buildValue(ident == "def" ? DSL_REGEX_DEF : DSL_REGEX_USE, {inner});
+  }
+  if (opcPos) {
+    DYNO_EXPECT(opc, lex.peekExpectOpcode());
+    if (opc.getDialectID() == DialectID::invalid())
+      return error("ambiguous IR opcode, qualify its dialect");
+    lex.popExpectOpcode();
+    return buildValue(DSL_IR_PAT_OPC, {DSLIROpcRef(opc)});
+  }
+  DYNO_EXPECT(irTy, lex.peekExpectType());
+  if (irTy.getDialectID() == DialectID::invalid())
+    return error("ambiguous IR type, qualify its dialect");
+  lex.popExpectType();
+  if (!lex.peekIs(DynoLexer::op_rbropen))
+    return buildValue(DSL_IR_PAT_TY, {DSLIRTyRef(irTy)});
+  auto parseFn =
+      irParser.interfaces.getVal<ParserBase::obj_parse_fn>(irTy.getDialectID());
+  if (!parseFn)
+    return error("parsing this IR object is not implemented");
+  DYNO_EXPECT(obj, parseFn(irTy, ArrayRef<char>::emptyRef(), false));
+  if (!obj)
+    return error("parsing this IR object is not implemented");
+  auto res = ctx.getStore<DSLVal>().create();
+  build.buildInstrRaw(DSL_IR_PAT_OBJ, ArrayRef<FatDynObjRef<>>{res},
+                      ArrayRef<FatDynObjRef<>>{obj});
+  return DSLValue(res);
+}
+
+DSLParser::ParseResult DSLParser::parseCppMacro() {
+  lex.Pop();
+  DYNO_EXPECT(tok, lex.popExpect(Token::INLINE_CODE_LITERAL));
+  StringRef code = tok.inlineCodeLit.value;
+  auto &strings = ctx.getStore<StringObj>();
+  SmallVec<DSLValue, 4> operands{strings.create(std::string(code))};
+  auto isIdentChar = [](char c) { return isalnum(c) || c == '_'; };
+  for (auto it = code.find('$'); it != code.end();
+       it = std::find(it + 1, code.end(), '$')) {
+    auto end = std::find_if_not(it + 1, code.end(), isIdentChar);
+    if (end == it + 1)
+      continue;
+    auto label = strings.create(std::string(it + 1, end));
+    operands.push_back(buildValue(DSL_VAR, {label}));
+  }
+  return buildValue(DSL_CPP_MACRO, operands);
 }

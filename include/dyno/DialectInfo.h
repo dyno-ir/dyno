@@ -78,13 +78,19 @@ template <> struct InterfaceTraits<DialectInfo> {
 };
 
 template <> struct InterfaceTraits<TyInfo> {
+  static const ArrayRef<TyInfo> dispatch1(DialectType type,
+                                          ArrayRef<TyInfo> *interfaces) {
+    return interfaces[type.getDialectID()];
+  }
+  static const TyInfo &dispatch2(DialectType type, ArrayRef<TyInfo> interface) {
+    return interface[type.getMaskedTypeID()];
+  }
   static const ArrayRef<TyInfo> dispatch1(DynObjRef ref,
                                           ArrayRef<TyInfo> *interfaces) {
-    return interfaces[ref.getDialectID()];
+    return dispatch1(ref.getType(), interfaces);
   }
   static const TyInfo &dispatch2(DynObjRef ref, ArrayRef<TyInfo> interface) {
-    return interface[ref.getTyID() & bit_mask_zeros<TyID::num_t>(
-                                         1, bit_mask_sz<TyID::num_t> - 1)];
+    return dispatch2(ref.getType(), interface);
   }
 };
 

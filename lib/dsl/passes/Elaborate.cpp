@@ -1,5 +1,6 @@
 #include "dsl/passes/Elaborate.h"
 #include "dsl/DSLPrinter.h"
+#include "dsl/IRPatternAnalysis.h"
 #include "dyno/HierBlockIterator.h"
 #include "op/StructuredControlFlow.h"
 #include "support/Debug.h"
@@ -42,15 +43,36 @@ ElabResult ElaboratePass::prepareTypeExpr(DSLValue value, unsigned level,
   return {};
 }
 
-static BlockRef getChildBody(InstrRef instr) {
-  if (auto function = instr.dyn_as<DSLFuncInstrRef>();
-      function && !function.isTy())
-    return function.getBody();
-  if (auto structure = instr.dyn_as<DSLStructInstrRef>())
-    return structure.getBody();
-  if (auto instance = instr.dyn_as<DSLInstanceInstrRef>())
-    return instance.getBody();
-  return nullref;
+static SmallVec<BlockRef, 2> getChildBodies(InstrRef instr) {
+  SmallVec<BlockRef, 2> bodies;
+  if (instr.isOpc(DSL_IR_PATTERN))
+    return bodies;
+  for (auto def : instr.defs())
+    if (auto body = def->dyn_as<BlockRef>())
+      bodies.push_back(body);
+  return bodies;
+}
+
+static DSLTypeRef getYieldTy(BlockRef body) {
+  InstrRef parent = body.defI();
+  if (auto block = parent.dyn_as<DSLBlockInstrRef>())
+    return block.getResult().as<DSLValRef>()->ty;
+  if (auto branch = parent.dyn_as<DSLIfInstrRef>(); branch && branch.hasValue())
+    return branch.getValue().as<DSLValRef>()->ty;
+  return dsl_unit;
+}
+
+static ElabResult checkEmitDefs(DSLIRPatInstrInstrRef patInstr) {
+  if (!patInstr.hasOps())
+    return ElabError{ElabError::Kind::InvalidEmitDefs, patInstr};
+  SmallVec<DSLValue, 8> ops{patInstr.getOps()};
+  if (auto seq = patInstr.getOps().getDefI<DSLRegexInstrRef>();
+      seq && seq.isOpc(DSL_REGEX_SEQ))
+    ops = SmallVec<DSLValue, 8>(Range{seq.getElements()});
+  for (auto [index, op] : Range{ops}.enumerate())
+    if ((index == 0) != op.getDefI().isOpc(DSL_REGEX_DEF))
+      return ElabError{ElabError::Kind::InvalidEmitDefs, op.getDefI()};
+  return {};
 }
 
 static DSLAnnotateInstrRef findAnnotation(DSLValRef value) {
@@ -326,7 +348,8 @@ ElabResult ElaboratePass::elaboratePattern(OperandRef pattern) {
   if (auto annotation =
           pattern->as<DSLValue>().getDefI<DSLAnnotateInstrRef>()) {
     DSLValue name = annotation.getExpr();
-    if (auto binding = pattern.instr().dyn_as<DSLBindingInstrRef>()) {
+    if (auto binding = pattern.instr().dyn_as<DSLBindingInstrRef>();
+        binding && binding.hasInitializer()) {
       annotation.expr().replace(binding.getInitializer());
       binding.initializer().replace(pattern->as<DSLValue>());
     } else
@@ -357,7 +380,8 @@ DSLValue ElaboratePass::findDeclaration(DSLValue value) {
       value = annotation.getExpr();
     else if (auto conversion = instr.dyn_as<DSLConvertInstrRef>())
       value = conversion.getValue();
-    else if (auto binding = instr.dyn_as<DSLBindingInstrRef>())
+    else if (auto binding = instr.dyn_as<DSLBindingInstrRef>();
+             binding && binding.hasInitializer())
       value = binding.getInitializer();
     else
       break;
@@ -386,15 +410,22 @@ ElabResult ElaboratePass::elaborateSource(const Work &work) {
     DYNO_EXPECT(type, typeAnalysis.typeOf(yield.getValue()));
     return unify(type, dsl_unit);
   }
+  if (auto yield = instr.dyn_as<DSLYieldInstrRef>();
+      yield && scope.kind == BlockState::Kind::Block)
+    return checkArg(yield.value(), getYieldTy(work.block), work);
+  if (auto branch = instr.dyn_as<DSLIfInstrRef>())
+    return elaborateIf(branch, work);
+  BlockRef function = scope.function;
   if (auto ret = instr.dyn_as<DSLReturnInstrRef>()) {
-    if (!scope.retTy)
+    DSLTypeRef retTy = function ? blocks[function]->retTy : nullref;
+    if (!retTy)
       return ElabError{ElabError::Kind::UnsupportedInstruction, instr};
-    if (scope.expectedRetTy)
-      DYNO_EXPECT(checkArg(ret.value(), scope.expectedRetTy, work));
+    if (DSLTypeRef expected = blocks[function]->expectedRetTy)
+      DYNO_EXPECT(checkArg(ret.value(), expected, work));
     else
       DYNO_EXPECT(instantiate(ret.value(), work));
     DYNO_EXPECT(type, typeAnalysis.typeOf(ret.getValue()));
-    return unify(scope.retTy, type);
+    return unify(retTy, type);
   }
   auto value = instr.getNumDefs() ? instr.def()->dyn_as<DSLValRef>()
                                   : DSLValRef(nullref);
@@ -403,10 +434,54 @@ ElabResult ElaboratePass::elaborateSource(const Work &work) {
   auto finish = [&](DSLTypeRef type) {
     return unify(applyFrame(work, value->ty), type);
   };
+  switch (*instr.getDialectOpcode()) {
+  case *DSL_IR_PATTERN:
+    return {};
+  case *DSL_IR_EMIT:
+    scheduleBlock(instr.as<DSLIREmitInstrRef>().getBody());
+    [[fallthrough]];
+  case *DSL_IR_REJECT:
+    return finish(dsl_ir_update_ty);
+  case *DSL_IR_PAT_OPC:
+    return finish(dsl_ir_opcode_ty);
+  case *DSL_IR_PAT_OBJ:
+    return finish(dsl_ir_ref_ty);
+  case *DSL_REGEX_SEQ:
+  case *DSL_REGEX_DEF:
+    for (auto element : instr.as<DSLRegexInstrRef>().elements())
+      DYNO_EXPECT(checkArg(element, dsl_ir_ref_ty, work));
+    return finish(dsl_ir_ref_ty);
+  case *DSL_IR_PAT_INSTR: {
+    auto patInstr = instr.as<DSLIRPatInstrInstrRef>();
+    DYNO_EXPECT(checkEmitDefs(patInstr));
+    DYNO_EXPECT(checkArg(patInstr.opc(), dsl_ir_opcode_ty, work));
+    return finish(dsl_unit);
+  }
+  case *DSL_CPP_MACRO:
+    for (auto arg : instr.as<DSLCppMacroInstrRef>().args())
+      DYNO_EXPECT(instantiate(arg, work));
+    return {};
+  case *DSL_IR_PAT_TY:
+  case *DSL_REGEX_ANY:
+  case *DSL_REGEX_STAR:
+  case *DSL_REGEX_PLUS:
+  case *DSL_REGEX_OR:
+  case *DSL_REGEX_UNORDERED:
+  case *DSL_REGEX_USE:
+  case *DSL_REGEX_NAME:
+    return ElabError{ElabError::Kind::InvalidIRPattern, instr};
+  default:
+    break;
+  }
   if (auto annotation = instr.dyn_as<DSLAnnotateInstrRef>()) {
     DYNO_EXPECT(target, awaitEvaluation(
                             eval.evaluateType(annotation.getTyExpr()), work));
-    DYNO_EXPECT(checkArg(annotation.expr(), target, work));
+    if (auto binding = annotation.getExpr().getDefI<DSLBindingInstrRef>();
+        binding && !binding.hasInitializer()) {
+      DYNO_EXPECT(type, typeAnalysis.typeOf(binding.getResult()));
+      DYNO_EXPECT(unify(type, target));
+    } else
+      DYNO_EXPECT(checkArg(annotation.expr(), target, work));
     DYNO_EXPECT(finish(target));
     replaceName(instr, annotation.getExpr());
     return {};
@@ -460,7 +535,7 @@ ElabResult ElaboratePass::elaborateSource(const Work &work) {
     return {};
   }
   if (auto structure = instr.dyn_as<DSLStructInstrRef>()) {
-    if (scope.kind == BlockState::Kind::Function)
+    if (function)
       return ElabError{ElabError::Kind::UnsupportedInstruction, instr};
     BlockRef body = structure.getBody();
     structure.body().replace(FatDynObjRef<>(nullref));
@@ -468,6 +543,12 @@ ElabResult ElaboratePass::elaborateSource(const Work &work) {
     DYNO_EXPECT(finish(dsl_typename));
     scheduleBlock(body);
     replaceName(instr, type);
+    return {};
+  }
+  if (auto block = instr.dyn_as<DSLBlockInstrRef>()) {
+    if (!getBlockYield(block.getBody()))
+      DYNO_EXPECT(finish(dsl_unit));
+    scheduleBlock(block.getBody());
     return {};
   }
   if (auto instance = instr.dyn_as<DSLInstanceInstrRef>()) {
@@ -495,6 +576,11 @@ ElabResult ElaboratePass::elaborateSource(const Work &work) {
     }
     if (auto var = type.dyn_as<DSLTyVarRef>())
       return waitOn(var, work);
+    if (auto builtin = type.dyn_as<DSLBuiltinTyRef>();
+        builtin && builtin.getKind() == DSLBuiltinTyKind::IRRef &&
+        access.getMember()->data == "replace")
+      return finish(build.buildType(
+          DSL_FUNC, ArrayRef<DSLTypeRef>{dsl_ir_update_ty, dsl_ir_ref_ty}));
     DSLValue found = findMember(type, access.getMember());
     if (!found)
       return ElabError{ElabError::Kind::UnknownMember, instr, type, nullref,
@@ -515,6 +601,8 @@ ElabResult ElaboratePass::elaborateSource(const Work &work) {
                                                : ElabResult{};
   if (auto binding = instr.dyn_as<DSLBindingInstrRef>()) {
     if (scope.kind == BlockState::Kind::Struct) {
+      if (!binding.hasInitializer())
+        return {};
       DYNO_EXPECT(target, awaitFunction(binding.getInitializer(), work));
       DYNO_EXPECT(type, typeAnalysis.typeOf(target));
       return finish(type);
@@ -537,7 +625,7 @@ ElabResult ElaboratePass::elaborateSource(const Work &work) {
   }
   if (auto ref = instr.dyn_as<DSLRefInstrRef>()) {
     DYNO_EXPECT(target, awaitFunction(ref.getTarget(), work));
-    if (scope.kind == BlockState::Kind::Function)
+    if (function)
       if (InstrRef field = target.getDefI(); field && field.isOpc(DSL_DEF)) {
         DYNO_EXPECT(type, typeAnalysis.typeOf(target));
         if (auto var = type.dyn_as<DSLTyVarRef>())
@@ -628,6 +716,10 @@ ElabResult ElaboratePass::checkArg(OperandRef arg, DSLTypeRef paramTy,
     return {};
   if (hole && !typeAnalysis.state(hole).typeParam)
     return unify(paramTy, source);
+  // FIXME: Is this true for all implicit conversions?
+  if (paramTy.is<DSLBuiltinTyRef>() || paramTy.is<DSLBoolRef>() ||
+      source.is<DSLBuiltinTyRef>())
+    return unify(paramTy, source);
   auto tuple = input.getDefI<DSLTupleInstrRef>();
   if (auto target = paramTy.getTypeI<DSLTupleInstrRef>(); tuple && target) {
     if (tuple.getNumElements() != target.getNumElements())
@@ -675,7 +767,7 @@ DSLValue ElaboratePass::lookup(StringRef name) {
   };
   if (DSLValue visible = find(&BlockState::Binding::visible))
     return visible;
-  if (blocks[scopes.back()]->kind != BlockState::Kind::Function)
+  if (!blocks[scopes.back()]->function)
     return nullref;
   // A permitted forward reference does not hide an already visible capture.
   return find(&BlockState::Binding::forward);
@@ -684,20 +776,27 @@ DSLValue ElaboratePass::lookup(StringRef name) {
 void ElaboratePass::createChildStates(BlockRef block) {
   unsigned level = blocks[block]->level;
   BlockRef owner = blocks[block]->owner;
+  BlockRef function = blocks[block]->function;
   for (auto instr : block) {
-    BlockRef body = getChildBody(instr);
-    if (!body)
+    auto bodies = getChildBodies(instr);
+    if (bodies.empty())
       continue;
-    auto kind = instr.isOpc(DSL_FUNC)     ? BlockState::Kind::Function
-                : instr.isOpc(DSL_STRUCT) ? BlockState::Kind::Struct
-                                          : BlockState::Kind::Instance;
+    auto kind = instr.isOpc(DSL_FUNC)       ? BlockState::Kind::Function
+                : instr.isOpc(DSL_STRUCT)   ? BlockState::Kind::Struct
+                : instr.isOpc(DSL_INSTANCE) ? BlockState::Kind::Instance
+                                            : BlockState::Kind::Block;
     auto binding = instr.isOpc(DSL_FUNC)
                        ? instr.as<DSLFuncInstrRef>().findBinding()
                        : DSLBindingInstrRef(nullref);
-    blocks.get_ensure(body) =
-        BlockState{kind, binding ? body : owner, level + 1};
+    for (auto body : bodies)
+      blocks.get_ensure(body) =
+          BlockState{kind, binding ? body : owner, level + 1,
+                     kind == BlockState::Kind::Function ? body
+                     : kind == BlockState::Kind::Block  ? function
+                                                        : nullref};
     if (!binding)
       continue;
+    BlockRef body = bodies.front();
     if (owner)
       blocks[owner]->dependencies.push_back(body);
     StringRef name = binding.getPattern().as<StringObjRef>()->data;
@@ -710,14 +809,18 @@ ElabResult ElaboratePass::checkBinding(DSLBindingInstrRef binding,
   BlockState::Kind kind = blocks[block]->kind;
   bool members =
       kind == BlockState::Kind::Struct || kind == BlockState::Kind::Instance;
+  bool local =
+      kind == BlockState::Kind::Function || kind == BlockState::Kind::Block;
   if (members && binding.isOpc(DSL_LET))
     return ElabError{ElabError::Kind::InvalidInitializer, binding};
-  if (kind == BlockState::Kind::Function && binding.isOpc(DSL_DEF))
+  if (local && binding.isOpc(DSL_DEF))
     return ElabError{ElabError::Kind::UnsupportedInstruction, binding};
+  if (!binding.hasInitializer() && kind != BlockState::Kind::Struct)
+    return ElabError{ElabError::Kind::InvalidInitializer, binding};
   auto name = binding.getPattern().dyn_as<StringObjRef>();
   if (!name || (members && name->data == "_"))
     return ElabError{ElabError::Kind::InvalidBinding, binding};
-  if (kind != BlockState::Kind::Function && name->data != "_")
+  if (!local && name->data != "_")
     blocks[block]->bindings[name->data].forward =
         kind == BlockState::Kind::Struct ? binding.getResult()
                                          : binding.getInitializer();
@@ -727,11 +830,16 @@ ElabResult ElaboratePass::checkBinding(DSLBindingInstrRef binding,
 ElabResult ElaboratePass::prepareBlock(BlockRef block) {
   for (StableBlockIterator it{block.begin()}; !it.isEnd();) {
     InstrRef instr = *it++;
-    if (auto binding = instr.dyn_as<DSLBindingInstrRef>())
+    if (auto match = instr.dyn_as<DSLIRMatchInstrRef>())
+      DYNO_EXPECT(prepareIRMatch(match));
+    else if (auto emit = instr.dyn_as<DSLIREmitInstrRef>())
+      DYNO_EXPECT(prepareIREmit(emit));
+    else if (auto binding = instr.dyn_as<DSLBindingInstrRef>())
       DYNO_EXPECT(elaboratePattern(binding.pattern()));
-    else if (BlockRef body = getChildBody(instr); body && instr.isOpc(DSL_FUNC))
-      DYNO_EXPECT(
-          elaboratePattern((*body.begin()).as<DSLParamInstrRef>().pattern()));
+    else if (auto function = instr.dyn_as<DSLFuncInstrRef>();
+             function && !function.isTy())
+      DYNO_EXPECT(elaboratePattern(
+          (*function.getBody().begin()).as<DSLParamInstrRef>().pattern()));
   }
   createChildStates(block);
 
@@ -790,8 +898,8 @@ ElabResult ElaboratePass::prepareNames(InstrRef instr, BlockRef block) {
                    blocks[block]->kind == BlockState::Kind::Struct
                        ? binding.getResult()
                        : binding.getInitializer());
-  if (BlockRef body = getChildBody(instr))
-    return prepareBlock(body);
+  for (auto body : getChildBodies(instr))
+    DYNO_EXPECT(prepareBlock(body));
   return {};
 }
 
@@ -800,6 +908,19 @@ void ElaboratePass::scheduleBlock(BlockRef block) {
     if (auto annotation = instr.dyn_as<DSLAnnotateInstrRef>();
         !annotation || !annotationBody(annotation, build.cfg))
       schedule(instr, block);
+}
+
+ElabResult ElaboratePass::elaborateIf(DSLIfInstrRef branch, const Work &work) {
+  DYNO_EXPECT(instantiate(branch.cond(), work));
+  DYNO_EXPECT(condTy, typeAnalysis.typeOf(branch.getCond()));
+  DYNO_EXPECT(unify(condTy, dsl_bool));
+  auto bodies = getChildBodies(branch);
+  if (branch.hasValue() &&
+      Range{bodies}.all([](BlockRef body) { return !getBlockYield(body); }))
+    DYNO_EXPECT(unify(branch.getValue().as<DSLValRef>()->ty, dsl_unit));
+  for (auto body : bodies)
+    scheduleBlock(body);
+  return {};
 }
 
 BlockRef ElaboratePass::findFunction(DSLValue value) {
@@ -1101,6 +1222,77 @@ ElabResult ElaboratePass::elaborateOperator(const Work &work) {
       DYNO_EXPECT(convert(operand, first));
   if (!instr.returnsBool())
     DYNO_EXPECT(unify(resultTy, first));
+  return {};
+}
+
+ElabResult ElaboratePass::prepareIRMatch(DSLIRMatchInstrRef match) {
+  BlockRef patternBody = match.getBody();
+  if (patternBody.empty())
+    return ElabError{ElabError::Kind::EmptyPattern, match};
+  IRPatternAnalysis analysis;
+  DYNO_EXPECT(analysis.run(patternBody));
+  auto insertion = build.changeInsertIt(match);
+  auto source = autoDebugInfo->addWithToken(match);
+  auto value = match.getResult().as<DSLValRef>();
+  match.body().replace(FatDynObjRef<>(nullref));
+  match.result().replace(FatDynObjRef<>(nullref));
+  BlockRef body = build.cfg.createBlock();
+  build.buildInstrRaw(DSL_STRUCT, ArrayRef<DSLValue>{value, body},
+                      ArrayRef<DSLValue>{});
+  auto inner = build.changeInsertIt(body);
+  auto &strings = ctx.getStore<StringObj>();
+  SmallVec<DSLValRef, 8> fields;
+  for (auto capture : analysis.captures) {
+    InstrRef field =
+        build.buildOp(DSL_DEF, {strings.create(capture.name->data)});
+    auto fieldValue = field.def()->as<DSLValRef>();
+    fieldValue->ty = capture.isOpc ? dsl_ir_opcode_ty : dsl_ir_ref_ty;
+    fields.push_back(fieldValue);
+  }
+  InstrRef pattern = build.buildBodyOp(DSL_IR_PATTERN, patternBody);
+  pattern.def()->as<DSLValRef>()->ty = dsl_ir_pattern_ty;
+  build.buildYield(dsl_unit);
+  auto findField = [&](StringObjRef name) {
+    for (auto [index, capture] : Range{analysis.captures}.enumerate())
+      if (capture.name->data == name->data)
+        return fields[index];
+    dyno_unreachable("capture without a field");
+  };
+  for (StableBlockIterator it{patternBody.begin()}; !it.isEnd();) {
+    InstrRef instr = *it++;
+    auto patternInsertion = build.changeInsertIt(instr);
+    auto patternSource = autoDebugInfo->addWithToken(instr);
+    if (auto named = instr.dyn_as<DSLRegexNameInstrRef>()) {
+      DSLValRef field = findField(named.getName());
+      InstrRef ref = build.buildOp(DSL_REF, {field});
+      ref.def()->as<DSLValRef>()->ty = field->ty;
+      named.name().replace(ref.def()->fat());
+    } else if (auto var = instr.dyn_as<DSLVarInstrRef>()) {
+      DSLValRef field = findField(var.getName());
+      var.getResult().as<DSLValRef>()->ty = field->ty;
+      replaceName(var, field);
+    }
+  }
+  eraseInstr(match);
+  return {};
+}
+
+ElabResult ElaboratePass::prepareIREmit(DSLIREmitInstrRef emit) {
+  BlockRef body = emit.getBody();
+  auto &strings = ctx.getStore<StringObj>();
+  for (StableBlockIterator it{body.begin()}; !it.isEnd();) {
+    auto named = (*it++).dyn_as<DSLRegexNameInstrRef>();
+    if (!named)
+      continue;
+    DSLValue obj = named.getPattern();
+    if (!obj.getDefI().isOpc(DSL_IR_PAT_OBJ))
+      return ElabError{ElabError::Kind::InvalidIRPattern, named};
+    auto insertion = build.changeInsertIt(named);
+    auto source = autoDebugInfo->addWithToken(named);
+    named.getResult().as<DSLValRef>().replaceAllUsesWith(obj);
+    build.buildOp(DSL_LET, {strings.create(named.getName()->data), obj});
+    eraseInstr(named);
+  }
   return {};
 }
 

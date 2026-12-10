@@ -1,4 +1,5 @@
 #include "dsl/DSLTypeAnalysis.h"
+#include "dsl/DSLPrinter.h"
 #include "support/MacroUtil.h"
 #include <utility>
 
@@ -202,6 +203,40 @@ DSLTypeRef DSLTypeAnalysis::copyType(DSLTypeRef root,
                                  : type;
   };
   return copy(root);
+}
+
+void DSLTypeAnalysis::printType(DSLPrinter &printer, DSLTypeRef type) {
+  type = resolve(type);
+  if (auto scheme = type.getTypeI<DSLSchemeInstrRef>())
+    return printType(printer, scheme.getBodyTy());
+  if (auto function = type.getTypeI<DSLFuncInstrRef>()) {
+    printer.str << "(";
+    printType(printer, function.getParamTy());
+    printer.str << " -> ";
+    printType(printer, function.getRetTy());
+    printer.str << ")";
+    return;
+  }
+  if (auto tuple = type.getTypeI<DSLTupleInstrRef>()) {
+    printer.str << "(";
+    for (unsigned i = 0; i < tuple.getNumElements(); ++i) {
+      if (i)
+        printer.str << ", ";
+      printType(printer, tuple.getElementTy(i));
+    }
+    printer.str << ")";
+    return;
+  }
+  if (auto structure = type.getTypeI<DSLStructInstrRef>()) {
+    printer.str << "struct {";
+    for (auto instr : structure.getBody())
+      if (auto binding = instr.dyn_as<DSLBindingInstrRef>())
+        if (auto label = binding.getPattern().dyn_as<StringObjRef>())
+          printer.str << " " << label->data << ";";
+    printer.str << " }";
+    return;
+  }
+  printer.printRefOrUse(type);
 }
 
 } // namespace dyno

@@ -10,6 +10,8 @@
 
 namespace dyno {
 
+class DSLPrinter;
+
 class DSLTypeAnalysis {
 public:
   struct TyVarState {
@@ -59,6 +61,7 @@ public:
   DSLTypeRef commonIntTy(DSLTypeRef lhs, DSLTypeRef rhs);
 
   DSLTypeRef copyType(DSLTypeRef root, const Substitution &substitution);
+  void printType(DSLPrinter &printer, DSLTypeRef type);
 };
 
 } // namespace dyno

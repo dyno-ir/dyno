@@ -26,6 +26,9 @@ protected:
   }
 
 public:
+  static constexpr DialectType fromRaw(unsigned combined) {
+    return DialectType(combined);
+  }
   constexpr DialectType(const DialectType &) = default;
   constexpr DialectType(DialectType &&) = default;
   constexpr DialectType &operator=(const DialectType &) = default;
@@ -36,6 +39,9 @@ public:
       : type(type), dialect(dialect) {}
 
   constexpr TyID getTypeID() const { return type; }
+  constexpr TyID::num_t getMaskedTypeID() const {
+    return TyID::num_t(type.num & ~TY_DEF_USE_START);
+  }
   constexpr DialectID getDialectID() const { return dialect; }
 
   constexpr explicit operator uint16_t() const {

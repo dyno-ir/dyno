@@ -41,6 +41,7 @@ public:
   using OpcodeInstrRef::OpcodeInstrRef;
   OperandRef pattern() const { return other(0); }
   DSLValue getPattern() const { return pattern()->as<DSLValue>(); }
+  bool hasInitializer() const { return getNumOthers() > 1; }
   OperandRef initializer() const { return other(1); }
   DSLValue getInitializer() const { return initializer()->as<DSLValue>(); }
 };
@@ -109,6 +110,76 @@ public:
 
   OperandRef body() const { return def(1); }
   BlockRef getBody() const { return body()->as<BlockRef>(); }
+};
+
+class DSLBlockInstrRef : public OpcodeInstrRef<DSLInstrRef, DSL_BLOCK> {
+public:
+  using OpcodeInstrRef::OpcodeInstrRef;
+
+  OperandRef body() const { return def(1); }
+  BlockRef getBody() const { return body()->as<BlockRef>(); }
+};
+
+class DSLIREmitInstrRef : public OpcodeInstrRef<DSLInstrRef, DSL_IR_EMIT> {
+public:
+  using OpcodeInstrRef::OpcodeInstrRef;
+
+  OperandRef body() const { return def(1); }
+  BlockRef getBody() const { return body()->as<BlockRef>(); }
+};
+
+class DSLIfInstrRef : public OpcodeInstrRef<InstrRef, OP_IF> {
+public:
+  using OpcodeInstrRef::OpcodeInstrRef;
+
+  bool hasValue() const { return getNumDefs() > 2; }
+  OperandRef value() const { return def(2); }
+  DSLValue getValue() const { return value()->as<DSLValue>(); }
+  OperandRef cond() const { return other(0); }
+  DSLValue getCond() const { return cond()->as<DSLValue>(); }
+};
+
+class DSLIRPatInstrInstrRef
+    : public OpcodeInstrRef<DSLInstrRef, DSL_IR_PAT_INSTR> {
+public:
+  using OpcodeInstrRef::OpcodeInstrRef;
+
+  OperandRef opc() const { return other(0); }
+  DSLValue getOpc() const { return opc()->as<DSLValue>(); }
+  bool hasOps() const { return getNumOthers() > 1; }
+  OperandRef ops() const { return other(1); }
+  DSLValue getOps() const { return ops()->as<DSLValue>(); }
+};
+
+class DSLRegexInstrRef
+    : public OpcodeInstrRef<DSLInstrRef, DSL_REGEX_ANY, DSL_REGEX_STAR,
+                            DSL_REGEX_PLUS, DSL_REGEX_OR, DSL_REGEX_SEQ,
+                            DSL_REGEX_UNORDERED, DSL_REGEX_DEF, DSL_REGEX_USE> {
+public:
+  using OpcodeInstrRef::OpcodeInstrRef;
+
+  auto elements() { return others(); }
+  auto getElements() { return elements().as<DSLValue>(); }
+};
+
+class DSLRegexNameInstrRef
+    : public OpcodeInstrRef<DSLInstrRef, DSL_REGEX_NAME> {
+public:
+  using OpcodeInstrRef::OpcodeInstrRef;
+
+  OperandRef pattern() const { return other(0); }
+  DSLValue getPattern() const { return pattern()->as<DSLValue>(); }
+  OperandRef name() const { return other(1); }
+  StringObjRef getName() const { return name()->as<StringObjRef>(); }
+};
+
+class DSLCppMacroInstrRef : public OpcodeInstrRef<DSLInstrRef, DSL_CPP_MACRO> {
+public:
+  using OpcodeInstrRef::OpcodeInstrRef;
+
+  OperandRef code() const { return other(0); }
+  StringObjRef getCode() const { return code()->as<StringObjRef>(); }
+  auto args() { return others().drop_front(); }
 };
 
 class DSLStructInstrRef : public OpcodeInstrRef<DSLInstrRef, DSL_STRUCT> {

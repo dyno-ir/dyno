@@ -35,6 +35,22 @@ public:
       base->printTypeDefault(ref);
       base->str << "(" << ref.as<DSLBuiltinRef>().getName() << ")";
       return true;
+    case DSL_BUILTIN_TY.type:
+      base->printTypeDefault(ref);
+      base->str << "(" << ref.as<DSLBuiltinTyRef>().getName() << ")";
+      return true;
+    case DSL_IROPC.type:
+      base->printTypeDefault(ref);
+      base->str << "(";
+      base->printOpcodeDefault(ref.as<DSLIROpcRef>().getOpc());
+      base->str << ")";
+      return true;
+    case DSL_IRTY.type:
+      base->printTypeDefault(ref);
+      base->str << "(";
+      base->printTypeDefault(ref.as<DSLIRTyRef>().getTy());
+      base->str << ")";
+      return true;
     case DSL_VAL.type: {
       auto ty = ref.as<DSLValRef>()->getTy();
       if (!ty)

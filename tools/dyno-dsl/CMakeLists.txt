@@ -18,3 +18,7 @@ add_test(
     NAME dyno_dsl_wait_on
     COMMAND dyno-dsl "${CMAKE_SOURCE_DIR}/test/tools/dyno-dsl/wait-on.dysl"
 )
+add_test(
+    NAME dyno_dsl_irpattern
+    COMMAND dyno-dsl "${CMAKE_SOURCE_DIR}/test/tools/dyno-dsl/irpattern.dysl"
+)

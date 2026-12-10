@@ -6,6 +6,7 @@
 #include <dsl/DSLContext.h>
 #include <dsl/DSLParser.h>
 #include <dsl/passes/Elaborate.h>
+#include <hw/HWParser.h>
 #include <meta/MetaContext.h>
 #include <op/OpContext.h>
 #include <sstream>
@@ -20,7 +21,7 @@ CmdLineArg<bool> argParseOnly{std::nullopt, "parse",
                               "Print parser IR without type elaboration.",
                               CmdLineArgFlags::NO_VALUE};
 
-static void printElabError(Context &ctx, DynoLexer &lex,
+static void printElabError(Context &ctx, DynoLexer &lex, DSLTypeAnalysis &types,
                            const ElabError &error) {
   static constexpr const char *messages[] = {
       "unresolved monomorphic requirements or declaration dependencies",
@@ -41,19 +42,24 @@ static void printElabError(Context &ctx, DynoLexer &lex,
       "value cannot be evaluated at compile time by the supported subset",
       "compile-time evaluation step limit exceeded",
       "unresolved monomorphic requirements or declaration dependencies",
+      "construct is not valid in this IR pattern position",
+      "a capture cannot be bound inside an alternative",
+      "an opcode capture cannot be referenced",
+      "ir_match needs at least one instruction",
+      "an emitted instruction needs exactly one leading def(...)",
   };
   std::string message = messages[unsigned(error.kind)];
   if (error.member)
     message += ": " + error.member->data;
   if (error.lhs) {
-    std::ostringstream types;
-    DSLPrinter printer(ctx, types);
-    printer.printRefOrUse(error.lhs);
+    std::ostringstream text;
+    DSLPrinter printer(ctx, text);
+    types.printType(printer, error.lhs);
     if (error.rhs) {
-      types << " vs ";
-      printer.printRefOrUse(error.rhs);
+      text << " vs ";
+      types.printType(printer, error.rhs);
     }
-    message += ": " + types.str();
+    message += ": " + text.str();
   }
   if (error.origin) {
     auto locations =
@@ -84,10 +90,12 @@ int main(int argc, char **argv) {
   OpDialectContext opContext;
   DSLDialectContext dslContext;
   MetaDialectContext metaContext;
+  HWDialectContext hwContext;
   ctx.registerDialect(coreContext);
   ctx.registerDialect(opContext);
   ctx.registerDialect(dslContext);
   ctx.registerDialect(metaContext);
+  ctx.registerDialect(hwContext);
 
   CmdLineArgHandler cmdLineArgHandler;
   cmdLineArgHandler.registerArg(argFileName);
@@ -100,7 +108,8 @@ int main(int argc, char **argv) {
     report_fatal_error("failed to open file: {}", fileName);
 
   DynoLexer lex(ctx.getDialectInfos(), mmap, std::move(fileName));
-  DSLParser parser(ctx, lex);
+  HWParser irParser(ctx);
+  DSLParser parser(ctx, lex, irParser);
   auto res = parser.parse();
   if (!res) {
     lex.printError(res.error());
@@ -111,7 +120,7 @@ int main(int argc, char **argv) {
     ElaboratePass elaborate(ctx);
     auto result = elaborate.run(res->as<BlockRef>());
     if (!result) {
-      printElabError(ctx, lex, result.error());
+      printElabError(ctx, lex, elaborate.getTypeAnalysis(), result.error());
       return 1;
     }
   }

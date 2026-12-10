@@ -24,7 +24,12 @@ struct ElabError {
     InvalidInitializer,
     NotCompileTime,
     EvaluationLimit,
-    UnresolvedFunction
+    UnresolvedFunction,
+    InvalidIRPattern,
+    AlternativeCaptures,
+    OpcReference,
+    EmptyPattern,
+    InvalidEmitDefs
   };
 
   Kind kind;

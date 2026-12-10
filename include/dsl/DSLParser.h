@@ -4,6 +4,7 @@
 #include "dyno/Instr.h"
 #include "dyno/Lexer.h"
 #include "dyno/Obj.h"
+#include "dyno/Parser.h"
 #include "hw/AutoDebugInfo.h"
 #include "support/MacroUtil.h"
 
@@ -15,9 +16,9 @@ public:
   enum Precedence : int {
     PREC_NONE = -1,
     PREC_ASSIGN,
-    PREC_ANNOTATE,
     PREC_FUNC,
     PREC_TUPLE,
+    PREC_ANNOTATE,
     PREC_BIT_OR,
     PREC_BIT_AND,
     PREC_EQUALITY,
@@ -28,6 +29,14 @@ public:
     PREC_APPLY
   };
 
+  enum RegexPrecedence : int {
+    REGEX_PREC_SEQ,
+    REGEX_PREC_UNORDERED,
+    REGEX_PREC_NAME,
+    REGEX_PREC_OR,
+    REGEX_PREC_POSTFIX
+  };
+
   static constexpr Precedence getPrecedence(DialectOpcode opc);
   static constexpr DialectOpcode getUnaryOpc(const Token &tok);
   static constexpr DialectOpcode getBinaryOpc(const Token &tok);
@@ -35,12 +44,13 @@ public:
 
   Context &ctx;
   DynoLexer &lex;
+  ParserBase &irParser;
   BuilderStack<DSLBuilder> build;
   AutoDebugInfoStack debugInfo;
   Vec<size_t> lineStarts{0};
 
-  DSLParser(Context &ctx, DynoLexer &lex)
-      : ctx(ctx), lex(lex), build(ctx), debugInfo(ctx) {
+  DSLParser(Context &ctx, DynoLexer &lex, ParserBase &irParser)
+      : ctx(ctx), lex(lex), irParser(irParser), build(ctx), debugInfo(ctx) {
     for (size_t i = 0; i < lex.src.size(); ++i)
       if (lex.src[i] == '\n')
         lineStarts.push_back(i + 1);
@@ -67,9 +77,21 @@ public:
   ParseResult parseStmt();
   ParseResult parseStmts();
   ParseResult parseBlock();
+  ParseResult parseIf();
 
-  ParseResult parse() { return parseStmts(); }
+  ParseResult parseIRBlock(DialectOpcode opc);
+  ParseResult parseRegex(RegexPrecedence prec, bool opcPos);
+  ParseResult parseIRAtom(bool opcPos);
+  ParseResult parseCppMacro();
 
+  ParseResult parse() {
+    auto bound = irParser.lexer.bind(&lex);
+    return parseStmts();
+  }
+
+  DSLValue buildValue(DialectOpcode opc, ArrayRef<DSLValue> others) {
+    return build.buildOp(opc, others).def()->fat();
+  }
   ParseResult error(const char *msg) { return {lex.makeErrorOnPeekToken(msg)}; }
 };
 

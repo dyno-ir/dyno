@@ -34,7 +34,7 @@ class ElaboratePass : public Pass<ElaboratePass> {
   ObjMapVec<DSLTyVar, SmallVec<Work, 2>> tyWaiting;
 
   struct BlockState {
-    enum class Kind { Module, Function, Struct, Instance };
+    enum class Kind { Module, Function, Struct, Instance, Block };
     struct Binding {
       DSLValue visible = nullref;
       DSLValue forward = nullref;
@@ -44,6 +44,7 @@ class ElaboratePass : public Pass<ElaboratePass> {
     Kind kind;
     BlockRef owner = nullref;
     unsigned level = 0;
+    BlockRef function = nullref;
     unsigned outstanding = 0;
     bool published = false;
     DSLTypeRef retTy = nullref;
@@ -84,6 +85,8 @@ class ElaboratePass : public Pass<ElaboratePass> {
   ElabResult elaborate(const Work &work);
   ElabResult elaborateOperator(const Work &work);
   ElabResult elaborateSource(const Work &work);
+  ElabResult prepareIRMatch(DSLIRMatchInstrRef match);
+  ElabResult prepareIREmit(DSLIREmitInstrRef emit);
   ElabResult checkArg(OperandRef arg, DSLTypeRef paramTy, const Work &work);
   ElabResult solveConversion(DSLTypeRef source, DSLTypeRef target,
                              DSLValue input, const Work &work);
@@ -94,6 +97,7 @@ class ElaboratePass : public Pass<ElaboratePass> {
   DSLValue findMember(DSLTypeRef type, StringObjRef name);
 
   BlockRef findFunction(DSLValue value);
+  ElabResult elaborateIf(DSLIfInstrRef branch, const Work &work);
   Result<DSLValue, ElabError> awaitFunction(DSLValue value, const Work &work);
   bool preservesScheme(InstrRef instr);
   ElabResult finishReference(const Work &work, DSLValue target);
@@ -127,6 +131,7 @@ public:
   ElabResult run(BlockRef block);
   bool runPass(BlockRef block) { return bool(run(block)); }
   const std::optional<ElabError> &getError() const { return lastError; }
+  DSLTypeAnalysis &getTypeAnalysis() { return typeAnalysis; }
   static constexpr auto runFuncs = mk_tuple(&ElaboratePass::runPass);
 };
 

@@ -1,0 +1,82 @@
+let sameWidth: (ir_ref -> ir_ref -> bool) = a -> b -> cpp_macro [{ $a.width() == $b.width() }];
+let narrower: (ir_ref -> ir_ref -> bool) = a -> b -> cpp_macro [{ $a.width() < $b.width() }];
+let isAllOnes: (ir_ref -> bool) = c -> cpp_macro [{ $c.constant().isAllOnes() }];
+let hasSingleUse: (ir_ref -> bool) = x -> cpp_macro [{ $x.wire().hasSingleUse() }];
+let wireLike: (ir_ref -> ir_ref) = x -> cpp_macro [{ wire_like($x) }];
+let oneLike: (ir_ref -> ir_ref) = x -> cpp_macro [{ constant_like(1, $x) }];
+let constNegate: (ir_ref -> ir_ref) = c -> cpp_macro [{ const_negate($c) }];
+
+let muxTrue = m: ir_match { hw.MUX %out, #1'b1, %a, %b } -> m.out.replace(m.a);
+let muxFalse = m: ir_match { hw.MUX %out, #1'b0, %a, %b } -> m.out.replace(m.b);
+
+let repeatOnce = m: ir_match { hw.REPEAT %out, %in } ->
+  if sameWidth m.out m.in { m.out.replace(m.in) } else { ir_reject };
+
+let notThroughRepeat = m: ir_match {
+  hw.REPEAT %tmp, %in
+  op.NOT %out, %tmp:wire
+} -> {
+  let x = wireLike(m.in);
+  ir_emit {
+    op.NOT def(%x), %m.in
+    hw.REPEAT def(%m.out), %x
+  }
+};
+
+let xorOnes = m: ir_match { op.XOR %out, %in, %ones:constant } ->
+  if isAllOnes(m.ones) { ir_emit { op.NOT def(%m.out), %m.in } } else { ir_reject };
+
+let subConstant = m: ir_match { op.SUB %out, %lhs, %rhs:constant } -> {
+  let negated = constNegate(m.rhs);
+  ir_emit { op.ADD def(%m.out), %m.lhs, %negated }
+};
+
+let SubIntoAdd = ir_match {
+  op.SUB def(%diff), %lhs, %rhs
+  op.ADD def(%sum), %diff:wire / %others:.*
+};
+
+let subIntoAdd: (SubIntoAdd -> ir_update) = m -> {
+  let one = oneLike(m.sum);
+  let inverted = wireLike(m.diff);
+  ir_emit {
+    op.NOT def(%inverted), %m.rhs
+    op.ADD def(%m.sum), %m.others, %m.lhs, %inverted, %one
+  }
+};
+
+let bitNotZero = m: ir_match { op.ICMP_NE def(%out), %bit:wire(1), #1'b0 } -> m.out.replace(m.bit);
+
+let bitEqual = m: ir_match { op.ICMP_EQ def(%out), %a:wire(1), %b:wire(1) } -> ir_emit {
+  op.XOR def(%diff:wire(1)), %m.a, %m.b
+  op.NOT def(%m.out), %diff
+};
+
+let andAbsorbsOr = m: ir_match {
+  op.OR def(%either), %a / .*
+  op.AND def(%out), %a / %either:wire / %rest:.*
+} -> ir_emit { op.AND def(%m.out), %m.a, %m.rest };
+
+let storeWithoutIndex = m: ir_match { %opc:hw.STORE | hw.STORE_DEFER use(%val, %reg, #0) } ->
+  ir_emit { %m.opc def(), %m.val, %m.reg };
+
+let spliceToTrunc = m: ir_match { hw.SPLICE def(%out), %in, #32'b0 } ->
+  ir_emit { op.TRUNC def(%m.out), %m.in };
+
+let mergeSplices = m: ir_match {
+  hw.SPLICE def(%inner), %args:.+
+  op.TRUNC def(%out), %inner:hw.wire
+} -> if hasSingleUse(m.inner) { ir_emit { hw.SPLICE def(%m.out), %m.args } } else { ir_reject };
+
+truncOfExtend = m: ir_match {
+  %opc:op.ZEXT | op.SEXT | op.ANYEXT def(%ext), %x
+  op.TRUNC def(%out), %ext:wire
+} -> {
+  if narrower m.out m.x {
+    ir_emit { op.TRUNC def(%m.out), %m.x }
+  } else if sameWidth m.out m.x {
+    m.out.replace(m.x)
+  } else {
+    ir_emit { %m.opc def(%m.out), %m.x }
+  }
+};

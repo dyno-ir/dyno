@@ -58,6 +58,7 @@ public:
     op_eq,
     op_neq,
     op_exmark,
+    op_slash,
 
     _op_end,
     _op_size = _op_end - _op_start - 1
@@ -88,24 +89,33 @@ public:
     kw_bool,
     kw_string,
     kw_typename,
+    kw_ir_ref,
+    kw_ir_opcode,
+    kw_ir_update,
+    kw_ir_pattern,
     kw_true,
     kw_false,
     kw_auto,
     kw_ir_match,
+    kw_ir_emit,
+    kw_ir_reject,
+    kw_cpp_macro,
 
     _kw_end,
     _kw_size = _kw_end - _kw_start - 1
   };
 
   constexpr static std::array<StringRef, _kw_size> Keywords = {
-      "let",    "if",       "else",   "for",    "struct", "enum",    "fn",
-      "while",  "return",   "typeof", "int",    "uint",   "int8",    "int16",
-      "int32",  "int64",    "uint8",  "uint16", "uint32", "uint64",  "bool",
-      "string", "typename", "true",   "false",  "auto",   "ir_match"};
+      "let",       "if",        "else",       "for",      "struct",   "enum",
+      "fn",        "while",     "return",     "typeof",   "int",      "uint",
+      "int8",      "int16",     "int32",      "int64",    "uint8",    "uint16",
+      "uint32",    "uint64",    "bool",       "string",   "typename", "ir_ref",
+      "ir_opcode", "ir_update", "ir_pattern", "true",     "false",    "auto",
+      "ir_match",  "ir_emit",   "ir_reject",  "cpp_macro"};
   constexpr static std::array<StringRef, _op_size> Operators = {
       ".",  ":",  ",",  "[",  "]",  "?", "#", "(",  ")", "{",
       "}",  ";",  "->", "==", "+:", "+", "-", "*",  "&", "|",
-      "<<", ">>", "<=", ">=", "<",  ">", "=", "!=", "!"};
+      "<<", ">>", "<=", ">=", "<",  ">", "=", "!=", "!", "/"};
 
   static constexpr bool isBuiltinVal(uint32_t kind) {
     return kind >= kw_typeof && kind <= kw_false;
@@ -155,7 +165,7 @@ public:
   Result<DialectID, ParseError> popExpectDialect() {
     if (auto dialect = tryPopDialect())
       return *dialect;
-    return {makeErrorOnNextToken("expected dyno dialect")};
+    return {makeErrorOnPeekToken("expected dyno dialect")};
   }
 
   Result<DialectOpcode, ParseError> popExpectOpcode() {

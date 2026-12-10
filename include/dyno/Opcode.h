@@ -26,6 +26,9 @@ protected:
   }
 
 public:
+  static constexpr DialectOpcode fromRaw(uint32_t combined) {
+    return DialectOpcode(combined);
+  }
   constexpr DialectOpcode(const DialectOpcode &) = default;
   constexpr DialectOpcode(DialectOpcode &&) = default;
   constexpr DialectOpcode &operator=(const DialectOpcode &) = default;

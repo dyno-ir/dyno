@@ -375,7 +375,7 @@ public:
           return name == tok.strLit.value;
         }) - names.begin();
         if (keyIdx == names.size())
-          return lexer->makeErrorOnNextToken("invalid stdcell_info key");
+          return lexer->makeErrorOnPeekToken("invalid stdcell_info key");
         // todo: non int
         DYNO_EXPECT(val, lexer->popExpect(Token::INT_LITERAL));
         list.apply([&](auto &...args) {

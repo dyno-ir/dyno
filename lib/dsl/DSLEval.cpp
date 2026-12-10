@@ -52,7 +52,7 @@ DSLTypeRef DSLEval::applyTypes(DSLTypeRef type) {
 ElabResult DSLEval::evaluateBindings(BlockRef block) {
   for (auto instr : block) {
     auto binding = instr.dyn_as<DSLBindingInstrRef>();
-    if (!binding)
+    if (!binding || !binding.hasInitializer())
       continue;
     DSLValue initializer = binding.getInitializer();
     DYNO_EXPECT(type, typeAnalysis.typeOf(initializer));
