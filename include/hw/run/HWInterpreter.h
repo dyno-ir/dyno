@@ -845,14 +845,12 @@ public:
     for (auto [trig, stores] : deferredStores) {
       if (!ctx.getStore<Trigger>().exists(trig))
         continue;
-      for (auto it = stores.begin(); it != stores.end(); ++it) {
+      for (auto it = stores.begin(); it != stores.end();) {
         auto &store = *it;
-        if (HWInstrRef{store.store}.parentProc(ctx) == proc) {
-          if (stores.erase_unordered(it))
-            --it;
-          else
-            break;
-        }
+        if (HWInstrRef{store.store}.parentProc(ctx) == proc)
+          it = stores.erase(it);
+        else
+          ++it;
       }
     }
   }
@@ -864,10 +862,9 @@ public:
         continue;
       for (auto it = asserts.begin(); it != asserts.end();) {
         auto assertI = ctx.resolve(*it);
-        if (HWInstrRef{assertI}.parentProc(ctx) == proc) {
-          if (!asserts.erase_unordered(it))
-            break;
-        } else
+        if (HWInstrRef{assertI}.parentProc(ctx) == proc)
+          it = asserts.erase(it);
+        else
           ++it;
       }
     }

@@ -17,7 +17,7 @@ meta.LIFT_STD_CELLS_PASS
 meta.REMOVE_INIT_PROCS_PASS
 
 DUMP_PASS map("path": "design2preprepre.dyno")
-meta.INST_COMBINE_PASS
+meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
 
 meta.SELECT_MODULES_PASS map("regex": ".*")
 meta.MODULE_INLINE_PASS
@@ -25,7 +25,7 @@ DUMP_PASS map("path": "design2prepre.dyno")
 meta.SELECT_MODULES_PASS map("regex": "Top")
 
 meta.LOWER_MEM_ACCESS_PASS
-meta.INST_COMBINE_PASS
+meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
 meta.LIFT_FLIP_FLOPS_PASS
 
 meta.TRIGGER_DEDUPE_PASS
@@ -34,8 +34,7 @@ DUMP_PASS map("path": "design2pre.dyno")
 
 
 // early dedupe/simplification
-meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS map("differentBlocks": "0", "keepLoadStoreOrder": "1")
-meta.INST_COMBINE_PASS
+meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
 
 // process fusion & ssa construction
 meta.SEQ_TO_COMB_PASS
@@ -47,7 +46,7 @@ meta.SSA_CONSTRUCT_PASS map("mode": "DEFERRED", "dynamicToFullRegAccess": "0", "
 
 
 meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
-meta.INST_COMBINE_PASS
+meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
 
 meta.PROCESS_LINEARIZE_PASS map("retainIODeps": "1", "retainInnerDeps": "1")
 meta.SSA_CONSTRUCT_PASS map("dynamicToFullRegAccess": "0", "lowerAllDynamic": "0")
@@ -56,11 +55,11 @@ meta.SSA_CONSTRUCT_PASS map("mode": "DEFERRED", "dynamicToFullRegAccess": "0", "
 meta.LOAD_COALESCE_PASS
 meta.LOOP_SIMPLIFY_PASS
 
-meta.COMMON_SUBEXPRESSION_ELIMINATION_PASS map("differentBlocks": "1", "keepLoadStoreOrder": "1")
+meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
 meta.ORDER_INSTRS_PASS map("assertNoCircularDeps": "1", "moveStoresBeforeLoads": "0")
 
 
-meta.INST_COMBINE_PASS
+meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
 meta.PROCESS_LINEARIZE_PASS map("noFuseSortOnly": "1")
 meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
 

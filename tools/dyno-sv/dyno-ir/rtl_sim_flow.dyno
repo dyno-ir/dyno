@@ -33,6 +33,7 @@ meta.LOOP_SIMPLIFY_PASS
 
 
 
+meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
 meta.ORDER_INSTRS_PASS map("assertNoCircularDeps": "1", "moveStoresBeforeLoads": "0")
 meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
 meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")

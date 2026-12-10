@@ -55,7 +55,8 @@ class NetlistToProcPass : public Pass<NetlistToProcPass> {
         }
     }
 
-    build.changeProcessType(HW_PROCESS_DEF, proc);
+    if (proc.isOpc(HW_NETLIST_PROCESS_DEF))
+      build.changeProcessType(HW_PROCESS_DEF, proc);
   }
 
   void runOnModule(ModuleIRef mod) {
