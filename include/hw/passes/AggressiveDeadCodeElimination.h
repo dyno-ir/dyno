@@ -20,6 +20,7 @@
 #include "hw/LoadStore.h"
 #include "hw/Memory.h"
 #include "hw/Pointer.h"
+#include "hw/Process.h"
 #include "hw/Register.h"
 #include "hw/SensList.h"
 #include "op/IDs.h"
@@ -135,9 +136,7 @@ private:
 
   void markParentBlockDef(InstrRef instr) {
     auto block = HWInstrRef{instr}.parentBlock(ctx);
-    if (block.defI().isOpc(HW_INIT_PROCESS_DEF, HW_COMB_PROCESS_DEF,
-                           HW_SEQ_PROCESS_DEF, HW_LATCH_PROCESS_DEF,
-                           HW_FINAL_PROCESS_DEF, HW_NETLIST_PROCESS_DEF)) {
+    if (block.defI().is<ProcessIRef>()) {
       instrMap[block.defI()] = 1;
     }
 
@@ -523,6 +522,7 @@ private:
       switch (*instr.getDialectOpcode()) {
       case *HW_INIT_PROCESS_DEF:
       case *HW_COMB_PROCESS_DEF:
+      case *HW_PROCESS_DEF:
       case *HW_SEQ_PROCESS_DEF:
       case *HW_LATCH_PROCESS_DEF:
       case *HW_FINAL_PROCESS_DEF:

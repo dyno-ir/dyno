@@ -34,7 +34,13 @@ add_test(
 if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     add_test(
         NAME dyno_sv_sim_penc
-        COMMAND make CXX=${CMAKE_CXX_COMPILER} DYNO_ROOT=${CMAKE_SOURCE_DIR} BUILD=${CMAKE_BINARY_DIR} -C ${CMAKE_SOURCE_DIR}/test/tools/dyno-sv/sim/penc run
+        COMMAND ${CMAKE_COMMAND} -E env
+            "CXX=${CMAKE_CXX_COMPILER}"
+            "CXXFLAGS=${CMAKE_CXX_FLAGS}"
+            "LDFLAGS=${CMAKE_EXE_LINKER_FLAGS}"
+            "DYNO_ROOT=${CMAKE_SOURCE_DIR}"
+            "BUILD=${CMAKE_BINARY_DIR}"
+            make -C "${CMAKE_SOURCE_DIR}/test/tools/dyno-sv/sim/penc" run
     )
 endif()
 

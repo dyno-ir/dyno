@@ -140,11 +140,6 @@ public:
         })
         .template as<ProcessIRef>();
   }
-  auto comb_procs() {
-    return Range{regs_end(), block().end()}
-        .filter([](InstrRef instr) { return instr.isOpc(HW_COMB_PROCESS_DEF); })
-        .as<ProcessIRef>();
-  }
 
   auto funcs() {
     return Range{regs_end(), block().end()}

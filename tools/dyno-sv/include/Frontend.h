@@ -1087,12 +1087,11 @@ public:
       opc = HW_FINAL_PROCESS_DEF;
       break;
     case slang::ast::ProceduralBlockKind::Always: {
-      bool seq =
-          std::any_of(sens.signals.begin(), sens.signals.end(), [](auto pair) {
-            return pair.second == SensMode::NEGEDGE ||
-                   pair.second == SensMode::POSEDGE;
-          });
-      opc = seq ? HW_SEQ_PROCESS_DEF : HW_COMB_PROCESS_DEF;
+      bool seq = Range{sens.signals}.any([](auto &&pair) {
+        return pair.second == SensMode::NEGEDGE ||
+               pair.second == SensMode::POSEDGE;
+      });
+      opc = seq ? HW_SEQ_PROCESS_DEF : HW_PROCESS_DEF;
       break;
     }
     case slang::ast::ProceduralBlockKind::AlwaysComb:
@@ -1205,19 +1204,18 @@ public:
       auto loSigned = valType->isSigned() && asRange.left().type->isSigned();
       auto hiSigned = valType->isSigned() && asRange.right().type->isSigned();
       return build.buildAnd(
-          build.buildICmp(val, lo, loSigned ? BigInt::ICMP_SGE
-                                            : BigInt::ICMP_UGE),
-          build.buildICmp(val, hi, hiSigned ? BigInt::ICMP_SLE
-                                            : BigInt::ICMP_ULE));
+          build.buildICmp(val, lo,
+                          loSigned ? BigInt::ICMP_SGE : BigInt::ICMP_UGE),
+          build.buildICmp(val, hi,
+                          hiSigned ? BigInt::ICMP_SLE : BigInt::ICMP_ULE));
     }
 
     return build.buildICmp(val, handle_expr(expr)->proGetValue(build),
                            BigInt::ICMP_WEQ);
   }
 
-  HWValue buildInsideMatchAny(
-      HWValue val, const slang::ast::Type *valType,
-      ArrayRef<const slang::ast::Expression *> exprs) {
+  HWValue buildInsideMatchAny(HWValue val, const slang::ast::Type *valType,
+                              ArrayRef<const slang::ast::Expression *> exprs) {
     return build.buildOr(Range{exprs}.tf(
         [&](auto expr) { return buildInsideMatch(val, valType, *expr); }));
   }
@@ -1227,9 +1225,8 @@ public:
     auto val = valExpr->proGetValue(build);
     build.pushInsertPoint(build.insert);
     for (auto &item : asCase.items) {
-      auto ifElse = build.buildIfElse(
-          makeBoolCond(buildInsideMatchAny(val, valExpr->type,
-                                           item.expressions)));
+      auto ifElse = build.buildIfElse(makeBoolCond(
+          buildInsideMatchAny(val, valExpr->type, item.expressions)));
       build.pushInsertPoint(ifElse.getTrueBlock().end());
       handle_stmt(*item.stmt);
       build.popInsertPoint();

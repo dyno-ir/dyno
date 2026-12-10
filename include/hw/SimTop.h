@@ -69,7 +69,13 @@ public:
     }
     std::print(dyno::dbgs(), "linked {} of {} regs\n", linked, map.size());
   }
-  SimulationTop(dyno::Context &ctx, const char* wavesFile = nullptr)
+
+  void initial() {
+    interp.initialEval();
+    interp.initialCombEval();
+  }
+
+  SimulationTop(dyno::Context &ctx, const char *wavesFile = nullptr)
       : ctx(ctx), top(std::make_unique<Top>()),
         interp(ctx, (*ctx.getStore<dyno::Module>().begin()).iref(), std::cout,
                std::cerr) {
@@ -84,9 +90,6 @@ public:
       interp.fstInitHierarchy();
     }
 #endif
-
-    interp.initialEval();
-    interp.initialCombEval();
 
     interp.trace = false;
   }

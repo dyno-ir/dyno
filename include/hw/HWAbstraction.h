@@ -1286,9 +1286,8 @@ public:
 
   ProcessIRef buildProcess(HWOpcode type = HW_COMB_PROCESS_DEF,
                            TriggerIRef trigger = nullref) {
-    assert(type == HW_INIT_PROCESS_DEF || type == HW_COMB_PROCESS_DEF ||
-           type == HW_SEQ_PROCESS_DEF || type == HW_FINAL_PROCESS_DEF ||
-           type == HW_LATCH_PROCESS_DEF || type == HW_NETLIST_PROCESS_DEF);
+
+    assert(ProcessIRef::is_impl(type));
     auto procRef = ctx.getStore<Process>().create();
     auto procInstRef = ProcessIRef{
         ctx.getStore<Instr>().create(2 + (trigger != nullref), type)};
@@ -1307,16 +1306,16 @@ public:
   ProcessIRef changeProcessType(HWOpcode type, ProcessIRef proc) {
     if (proc.isOpc(type))
       return proc;
-    auto ib =
-        InstrBuilder{ctx.getStore<Instr>().create(proc.getNumOperands(), type)};
+    bool removeTriggers = type != HW_SEQ_PROCESS_DEF;
+    auto ib = InstrBuilder{ctx.getStore<Instr>().create(
+        2 + (removeTriggers ? 0 : proc.getNumOthers()), type)};
     for (auto def : proc.defs()) {
       ib.addRef(def->fat());
       def.replace(FatDynObjRef<>{nullref});
     }
     ib.other();
-    for (auto use : proc.others()) {
-      ib.addRef(use->fat());
-    }
+    if (!removeTriggers)
+      ib.addRefs(proc.others().as<TriggerRef>());
     ctx.getCtx<CoreDialectContext>().instrSourceLocInfo.copyDebugInfo(
         proc, ib.instr());
     ctx.getCFG()[proc].replace(ib.instr());

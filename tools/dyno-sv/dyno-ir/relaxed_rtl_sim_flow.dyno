@@ -1,4 +1,3 @@
-
 meta.FUNCTION_INLINE_PASS
 meta.EVAL_INIT_PROCS_PASS
 meta.REMOVE_INIT_PROCS_PASS
@@ -12,14 +11,14 @@ meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
 
 // process fusion & ssa construction
 meta.SEQ_TO_COMB_PASS
-meta.SSA_CONSTRUCT_PASS map("dynamicToFullRegAccess": "0")
-meta.SSA_CONSTRUCT_PASS map("mode": "DEFERRED", "dynamicToFullRegAccess": "0")
+meta.SSA_CONSTRUCT_PASS map("dynamicToFullRegAccess": "0", "lowerAllDynamic": "0")
+meta.SSA_CONSTRUCT_PASS map("mode": "DEFERRED", "dynamicToFullRegAccess": "0", "lowerAllDynamic": "0")
 meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
 meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
 
 meta.PROCESS_LINEARIZE_PASS map("retainIODeps": "1", "retainInnerDeps": "1")
-meta.SSA_CONSTRUCT_PASS map("dynamicToFullRegAccess": "0")
-meta.SSA_CONSTRUCT_PASS map("mode": "DEFERRED", "dynamicToFullRegAccess": "0")
+meta.SSA_CONSTRUCT_PASS map("dynamicToFullRegAccess": "0", "lowerAllDynamic": "0")
+meta.SSA_CONSTRUCT_PASS map("mode": "DEFERRED", "dynamicToFullRegAccess": "0", "lowerAllDynamic": "0")
 
 meta.LOAD_COALESCE_PASS
 meta.LOOP_SIMPLIFY_PASS
@@ -33,5 +32,5 @@ meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
 meta.INST_COMBINE_PASS map("cseKeepLoadStoreOrder": "1")
 meta.PROCESS_LINEARIZE_PASS map("noFuseSortOnly": "1")
 
-DUMP_SIM_HEADER_PASS map("path": "sim_header.h")
+DUMP_SIM_HEADER_PASS map("path": "sim_header.h", "topName": "Top")
 DUMP_PASS map("path": "design.dyno")

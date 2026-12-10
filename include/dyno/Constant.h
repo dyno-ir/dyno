@@ -3018,10 +3018,13 @@ void BigIntMixin<Derived>::toStream(std::ostream &os, int base,
     os << "0'";
     return;
   }
-  if (self().getWords().data() == nullptr) {
-    os << "<moved from>";
-    return;
-  }
+
+  DYNO_DBG_RUN({
+    if (self().getWords().data() == nullptr) {
+      os << "<moved from>";
+      return;
+    }
+  })
 
   const char *baseStr = (base == 16 ? "h" : (base == 10 ? "d" : "b"));
   if (self().getIs4S()) {

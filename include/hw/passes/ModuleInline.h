@@ -65,7 +65,8 @@ class ModuleInlinePass : public Pass<ModuleInlinePass> {
         auto portReg = instance.ports()[portIndex++];
         self->oldToNewMap.insert(srcReg, portReg);
 
-        addNames(srcReg, portReg);
+        if (!modToInline.isOpc(HW_STDCELL_DEF))
+          addNames(srcReg, portReg);
         addResetValue(srcReg, portReg);
         regTypeInfo.copyType(srcReg, portReg);
         sourceLocInfo.copyDebugInfo(srcReg.iref(), portReg.iref());
