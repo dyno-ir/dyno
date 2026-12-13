@@ -8,7 +8,7 @@
 #include "hw/passes/ParseDyno.h"
 #include "meta/MetaContext.h"
 #include "op/OpContext.h"
-#include "aig/AIGContext.h"
+#include "aig/LogicContext.h"
 #include "type/TypeContext.h"
 #include <cstdio>
 
@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
     ctx.add<dyno::MetaDialectContext>();
     ctx.add<dyno::OpDialectContext>();
     ctx.add<dyno::HWDialectContext>();
-    ctx.add<dyno::AIGDialectContext>();
+    ctx.add<dyno::LogicDialectContext>();
     ctx.add<dyno::TypeDialectContext>();
 
     ctx.getCtx<dyno::TypeDialectContext>().baseTypeNames.registerDialect(

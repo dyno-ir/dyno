@@ -48,7 +48,8 @@ TYPES(CEXPR_EXPAND)
 template <> struct DialectTraits<DIALECT_DSL> {
   constexpr static DialectInfo info{"dsl"};
   constexpr static TyInfo tyInfo[] = {
-#define TYINFO_EXPAND(name, ident, idx) {name, !!((idx) & TY_DEF_USE_START)},
+#define TYINFO_EXPAND(name, ident, idx)                                        \
+      {name, !!((idx) & TY_DEF_USE_START), !!((idx) & TY_DEF_USE_START)},
       TYPES(TYINFO_EXPAND)
 #undef TYINFO_EXPAND
   };

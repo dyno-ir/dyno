@@ -1,8 +1,8 @@
 #pragma once
 
-#include "aig/AIG.h"
-#include "aig/AIGContext.h"
+#include "aig/LogicContext.h"
 #include "aig/IDs.h"
+#include "aig/LogicGraph.h"
 #include "dyno/Constant.h"
 #include "dyno/Context.h"
 #include "dyno/Instr.h"
@@ -26,195 +26,175 @@ namespace dyno {
 
 class AIGBuilder {
   Context &ctx [[maybe_unused]];
-  ObjMapVec<Wire, uint32_t> wireToAIGNode;
-  Vec<AIGNodeTRef> wireToAIGNodeStorage;
+  ObjMapVec<Wire, uint32_t> wireToLogicBit;
+  Vec<LogicBitRef> wireToLogicBitStorage;
 
 public:
-  AIG &aig;
-  AIGBuilder(Context &ctx, AIG &aig) : ctx(ctx), aig(aig) {
-    wireToAIGNodeStorage.emplace_back(0); // sentinel
-    wireToAIGNode.resize(ctx.getStore<Wire>().numIDs());
+  LogicGraph &graph;
+  AIGBuilder(Context &ctx, LogicGraph &graph) : ctx(ctx), graph(graph) {
+    wireToLogicBitStorage.emplace_back(graph.getZero());
+    wireToLogicBit.resize(ctx.getStore<Wire>().numIDs());
   }
-  ArrayRef<AIGNodeTRef> resolveWire(WireRef wire) {
-    if (wireToAIGNode[wire] == 0) {
+
+  ArrayRef<LogicBitRef> resolveWire(WireRef wire) {
+    if (wireToLogicBit[wire] == 0) {
       DYNO_DBG("AIGBuilder", {
         dbgs() << "undefined wire, def instr:\n";
         dumpInstr(wire.getDefI());
       })
       dyno_unreachable("");
     }
-    return ThinArrayRef<AIGNodeTRef>(wireToAIGNode[wire], *wire.getNumBits())
-        .resolve(wireToAIGNodeStorage);
+    return ThinArrayRef<LogicBitRef>(wireToLogicBit[wire], *wire.getNumBits())
+        .resolve(wireToLogicBitStorage);
   }
 
-  AIGNodeTRef resolveBit(HWValue val, unsigned bit) {
+  LogicBitRef resolveBit(HWValue val, unsigned bit) {
     if (auto asWire = val.dyn_as<WireRef>()) {
       auto resolved = resolveWire(asWire);
       assert(asWire.getNumBits() == resolved.size());
       return resolved[bit];
     } else if (auto asConst = val.dyn_as<ConstantRef>())
-      // todo: what do we want to do with unknown values?
-      return (asConst.getBit(bit) == FourState::S1) ? aig.getOne()
-                                                    : aig.getZero();
+      return (asConst.getBit(bit) == FourState::S1) ? graph.getOne()
+                                                    : graph.getZero();
     dyno_unreachable("unknown type");
   }
 
   void buildBinop(WireRef out, HWValue lhs, HWValue rhs,
-                  std::invocable<AIGNodeTRef, AIGNodeTRef> auto buildFunc) {
-    uint32_t pos = wireToAIGNodeStorage.size();
+                  std::invocable<LogicBitRef, LogicBitRef> auto buildFunc) {
+    uint32_t pos = wireToLogicBitStorage.size();
     auto numBits = *lhs.getNumBits();
     for (unsigned i = 0; i < numBits; i++) {
-      AIGNodeTRef lhsNode = resolveBit(lhs, i);
-      AIGNodeTRef rhsNode = resolveBit(rhs, i);
-      auto node = buildFunc(lhsNode, rhsNode);
-      wireToAIGNodeStorage.emplace_back(node);
+      auto node = buildFunc(resolveBit(lhs, i), resolveBit(rhs, i));
+      wireToLogicBitStorage.emplace_back(node);
     }
-    wireToAIGNode[out] = pos;
+    wireToLogicBit[out] = pos;
   }
+
   void buildNOT(WireRef out, HWValue val) {
-    uint32_t pos = wireToAIGNodeStorage.size();
-    auto numBits = *val.getNumBits();
-    for (unsigned i = 0; i < numBits; i++) {
-      AIGNodeTRef node = resolveBit(val, i).inverted();
-      wireToAIGNodeStorage.emplace_back(node);
-    }
-    wireToAIGNode[out] = pos;
+    uint32_t pos = wireToLogicBitStorage.size();
+    for (unsigned i = 0; i < *val.getNumBits(); i++)
+      wireToLogicBitStorage.emplace_back(resolveBit(val, i).inverted());
+    wireToLogicBit[out] = pos;
   }
 
   void buildAND(WireRef out, HWValue lhs, HWValue rhs) {
-    buildBinop(out, lhs, rhs, [&](AIGNodeTRef lhs, AIGNodeTRef rhs) {
-      return aig.createAND(lhs, rhs);
+    buildBinop(out, lhs, rhs, [&](LogicBitRef lhs, LogicBitRef rhs) {
+      return graph.createAND(lhs, rhs);
     });
   }
   void buildOR(WireRef out, HWValue lhs, HWValue rhs) {
-    buildBinop(out, lhs, rhs, [&](AIGNodeTRef lhs, AIGNodeTRef rhs) {
-      return aig.createOR(lhs, rhs);
+    buildBinop(out, lhs, rhs, [&](LogicBitRef lhs, LogicBitRef rhs) {
+      return graph.createOR(lhs, rhs);
     });
   }
   void buildXOR(WireRef out, HWValue lhs, HWValue rhs) {
-    buildBinop(out, lhs, rhs, [&](AIGNodeTRef lhs, AIGNodeTRef rhs) {
-      return aig.createXOR(lhs, rhs);
+    buildBinop(out, lhs, rhs, [&](LogicBitRef lhs, LogicBitRef rhs) {
+      return graph.createXOR(lhs, rhs);
     });
   }
   void buildXNOR(WireRef out, HWValue lhs, HWValue rhs) {
-    buildBinop(out, lhs, rhs, [&](AIGNodeTRef lhs, AIGNodeTRef rhs) {
-      return aig.createXNOR(lhs, rhs);
+    buildBinop(out, lhs, rhs, [&](LogicBitRef lhs, LogicBitRef rhs) {
+      return graph.createXNOR(lhs, rhs);
     });
   }
   void buildMUX(WireRef out, HWValue sel, HWValue trueV, HWValue falseV) {
     auto selNode = resolveBit(sel, 0);
-    buildBinop(out, trueV, falseV, [&](AIGNodeTRef lhs, AIGNodeTRef rhs) {
-      return aig.createMUX(selNode, lhs, rhs);
+    buildBinop(out, trueV, falseV, [&](LogicBitRef lhs, LogicBitRef rhs) {
+      return graph.createMUX(selNode, lhs, rhs);
     });
   }
   void buildSplice(SpliceIRef instr) {
-    uint32_t pos = wireToAIGNodeStorage.size();
+    uint32_t pos = wireToLogicBitStorage.size();
     assert(instr.isConstantOffs());
 
     auto val = instr.in()->as<HWValue>();
     auto low = instr.getBase();
     auto len = instr.getLen();
-    for (unsigned j = 0; j < len; j++) {
-      wireToAIGNodeStorage.emplace_back(resolveBit(val, low + j));
-    }
+    for (unsigned j = 0; j < len; j++)
+      wireToLogicBitStorage.emplace_back(resolveBit(val, low + j));
 
-    wireToAIGNode[instr.def(0)->as<WireRef>()] = pos;
+    wireToLogicBit[instr.def(0)->as<WireRef>()] = pos;
   }
   void buildConcat(InstrRef instr) {
-    uint32_t pos = wireToAIGNodeStorage.size();
+    uint32_t pos = wireToLogicBitStorage.size();
     for (unsigned i = instr.getNumOthers(); i-- > 0;) {
       auto val = instr.other(i)->as<HWValue>();
-      for (unsigned j = 0; j < *val.getNumBits(); j++) {
-        wireToAIGNodeStorage.emplace_back(resolveBit(val, j));
-      }
+      for (unsigned j = 0; j < *val.getNumBits(); j++)
+        wireToLogicBitStorage.emplace_back(resolveBit(val, j));
     }
-    wireToAIGNode[instr.def(0)->as<WireRef>()] = pos;
+    wireToLogicBit[instr.def(0)->as<WireRef>()] = pos;
   }
   void buildInsert(InsertIRef insert) {
     assert(insert.isConstantOffs());
 
-    uint32_t pos = wireToAIGNodeStorage.size();
+    uint32_t pos = wireToLogicBitStorage.size();
     for (unsigned i = 0; i < insert.getMemoryLen(); i++) {
       if (i >= insert.getBase() && i < insert.getBase() + insert.getLen()) {
-        wireToAIGNodeStorage.emplace_back(
+        wireToLogicBitStorage.emplace_back(
             resolveBit(insert.val()->as<HWValue>(), i - insert.getBase()));
         continue;
       }
-      wireToAIGNodeStorage.emplace_back(
+      wireToLogicBitStorage.emplace_back(
           resolveBit(insert.in()->as<HWValue>(), i));
     }
-    uint32_t numBits = wireToAIGNodeStorage.size() - pos;
+    uint32_t numBits = wireToLogicBitStorage.size() - pos;
     assert(numBits == insert.getMemoryLen());
-    wireToAIGNode[insert.out()->as<WireRef>()] = pos;
+    wireToLogicBit[insert.out()->as<WireRef>()] = pos;
   }
   void buildRepeat(InstrRef instr) {
-    uint32_t pos = wireToAIGNodeStorage.size();
+    uint32_t pos = wireToLogicBitStorage.size();
     auto val = instr.other(0)->as<HWValue>();
     assert(*instr.def(0)->as<WireRef>().getNumBits() % *val.getNumBits() == 0);
     auto count = *instr.def(0)->as<WireRef>().getNumBits() / *val.getNumBits();
-    for (unsigned i = 0; i < count; i++) {
-      for (unsigned j = 0; j < *val.getNumBits(); j++) {
-        wireToAIGNodeStorage.emplace_back(resolveBit(val, j));
-      }
-    }
-    wireToAIGNode[instr.def(0)->as<WireRef>()] = pos;
+    for (unsigned i = 0; i < count; i++)
+      for (unsigned j = 0; j < *val.getNumBits(); j++)
+        wireToLogicBitStorage.emplace_back(resolveBit(val, j));
+    wireToLogicBit[instr.def(0)->as<WireRef>()] = pos;
   }
 
   void buildNOP(WireRef out, HWValue in) {
-    uint32_t pos = wireToAIGNodeStorage.size();
-    auto val = in;
-    for (unsigned i = 0; i < *val.getNumBits(); i++) {
-      wireToAIGNodeStorage.emplace_back(resolveBit(val, i));
-    }
-    wireToAIGNode[out] = pos;
+    uint32_t pos = wireToLogicBitStorage.size();
+    for (unsigned i = 0; i < *in.getNumBits(); i++)
+      wireToLogicBitStorage.emplace_back(resolveBit(in, i));
+    wireToLogicBit[out] = pos;
   }
 
   void buildExtTrunc(WireRef out, WireRef in, bool sign = false) {
     auto inNumBits = *in.getNumBits();
     auto outNumBits = *out.getNumBits();
-    wireToAIGNode[out] = wireToAIGNodeStorage.size();
-    for (unsigned i = 0; i < std::min(inNumBits, outNumBits); i++) {
-      AIGNodeTRef node = resolveBit(in, i);
-      wireToAIGNodeStorage.emplace_back(node);
-    }
-    AIGNodeTRef extBit = sign ? resolveBit(in, inNumBits - 1) : aig.getZero();
+    wireToLogicBit[out] = wireToLogicBitStorage.size();
+    for (unsigned i = 0; i < std::min(inNumBits, outNumBits); i++)
+      wireToLogicBitStorage.emplace_back(resolveBit(in, i));
+    auto extBit = sign ? resolveBit(in, inNumBits - 1) : graph.getZero();
     for (unsigned i = inNumBits; i < outNumBits; i++)
-      wireToAIGNodeStorage.emplace_back(extBit);
+      wireToLogicBitStorage.emplace_back(extBit);
   }
 
   bool existingIO(WireRef wire) {
     assert(wire.getNumBits() != 0);
-    if (auto it = wireToAIGNode[wire]) {
-      auto nodes = ThinArrayRef<AIGNodeTRef>(it, *wire.getNumBits())
-                       .resolve(wireToAIGNodeStorage);
-
-      assert(!aig.store.resolve(nodes.front()).isOutput() &&
-             "impossible, map only stores input and interior");
-      return aig.store.resolve(nodes.front()).isInput();
+    if (auto it = wireToLogicBit[wire]) {
+      auto nodes = ThinArrayRef<LogicBitRef>(it, *wire.getNumBits())
+                       .resolve(wireToLogicBitStorage);
+      return !nodes.front().nonInverted().hasSingleDef();
     }
     return false;
   }
 
-  MutArrayRef<AIGNodeTRef> buildInput(WireRef wire) {
+  MutArrayRef<LogicBitRef> buildInput(WireRef wire) {
     auto numBits = *wire.getNumBits();
-    auto arr = ThinArrayRef<AIGNodeTRef>{(uint32_t)wireToAIGNodeStorage.size(),
+    auto arr = ThinArrayRef<LogicBitRef>{(uint32_t)wireToLogicBitStorage.size(),
                                          numBits};
-    for (unsigned i = 0; i < numBits; i++) {
-      auto node = aig.createInput();
-      wireToAIGNodeStorage.emplace_back(node.as<AIGNodeRef>());
-    }
-    wireToAIGNode[wire] = arr.index();
+    for (unsigned i = 0; i < numBits; i++)
+      wireToLogicBitStorage.emplace_back(graph.createBit());
+    wireToLogicBit[wire] = arr.index();
     return arr.resolve(
-        MutArrayRef(wireToAIGNodeStorage.begin(), wireToAIGNodeStorage.end()));
+        MutArrayRef(wireToLogicBitStorage.begin(), wireToLogicBitStorage.end()));
   }
   auto buildOutput(HWValue wire) {
-    auto numBits = *wire.getNumBits();
-    SmallVec<AIGNodeTRef, 4> arr;
+    SmallVec<LogicBitRef, 4> arr;
     auto nodes = resolveWire(wire.as<WireRef>());
-    for (unsigned i = 0; i < numBits; i++) {
-      auto node = aig.createOutput(nodes[i]);
-      arr.emplace_back(node.as<AIGNodeRef>());
-    }
+    for (auto node : nodes)
+      arr.emplace_back(node);
     return arr;
   }
 };
@@ -222,101 +202,45 @@ public:
 class AIGConstructPass : public Pass<AIGConstructPass> {
   Context &ctx;
   HWInstrBuilder build;
-  AIGObjRef aigRef;
+  LogicGraphRef graphRef;
   ObjMapVec<Instr, bool> destroyMap;
   ObjMapVec<Wire, bool> isInputWire;
 
   void buildAIGInputInstr(WireRef wire, AIGBuilder &abuild) {
-    assert(!abuild.existingIO(wire) &&
-           "should not happen w/o multi def and forward refs");
+    assert(!abuild.existingIO(wire));
 
-    // we need this at per-wire granularity, splices etc may map to
-    // input AIG nodes but their output wire is not strictly an AIG
-    // input.
     isInputWire.get_ensure(wire) = 1;
 
-    auto &aig = abuild.aig;
     auto arr = abuild.buildInput(wire);
-    auto ibuild = build.buildInstrRaw(AIG_INPUT, arr.size() + 2);
+    auto ibuild = build.buildInstrRaw(LOGIC_GRAPH_INPUT, arr.size() + 2);
     for (auto ref : arr)
-      ibuild.addRef(aig.store.resolve(ref).as<FatAIGNodeRef>());
+      ibuild.addRef(ref);
     ibuild.other();
     ibuild.addRef(wire);
-    ibuild.addRef(aigRef);
+    ibuild.addRef(graphRef);
   }
+
   void buildAIGOutputInstr(WireRef wire, AIGBuilder &abuild) {
     if (isInputWire.get_ensure(wire))
-      // keep using wire connection for direct I->O paths
       return;
-    if (wire.getSingleDef()->instr().isOpc(AIG_OUTPUT))
+    if (wire.getSingleDef()->instr().isOpc(LOGIC_GRAPH_OUTPUT))
       return;
 
-    // auto nodes = abuild.resolveWire(wire);
-    // if (std::all_of(nodes.begin(), nodes.end(),
-    //                 [](AIGNodeTRef ref) { return ref.isSpecial(); })) {
-    //   auto ibuild = build.buildInstrRaw(HW_CONCAT, nodes.size() + 1);
-    //   build.setInsertPoint(ibuild.instr());
-    //   ibuild.addRef(wire).other();
-    //   for (auto node : Range{nodes}.reverse()) {
-    //     auto fat = aigRef->aig.store.resolve(node).as<FatAIGNodeRef>();
-    //     auto def = *fat->defUse.getSingleDef();
-    //     auto instr = def.instr();
-    //     assert(instr.isOpc(AIG_INPUT));
-    //     auto val = build.buildSplice(instr.other(0)->as<HWValue>(), 1,
-    //                                  def - *instr.def_begin());
-    //     ibuild.addRef(val);
-    //   }
-    //   return;
-    // }
-
-    auto &aig = abuild.aig;
-
-    // steal the wire, will be deleted anyways as long as not AIG I/O
     wire.getSingleDef()->replace(FatDynObjRef{nullref});
 
     auto arr = abuild.buildOutput(wire);
-    auto ibuild = build.buildInstrRaw(AIG_OUTPUT, arr.size() + 2);
+    auto ibuild = build.buildInstrRaw(LOGIC_GRAPH_OUTPUT, arr.size() + 2);
     ibuild.addRef(wire);
-    for (auto ref : arr)
-      ibuild.addRef(aig.store.resolve(ref).as<FatAIGNodeRef>());
     ibuild.other();
-    ibuild.addRef(aigRef);
+    ibuild.addRef(graphRef);
+    for (auto ref : arr)
+      ibuild.addRef(ref);
   }
 
   void handleInstr(InstrRef instr, AIGBuilder &abuild) {
-    auto &aig = abuild.aig;
     switch (*instr.getDialectOpcode()) {
-    // case *HW_LOAD: {
-    //   build.setInsertPoint(instr);
-    //   build.setInsertPoint(build.insert.succ());
-    //   auto arr = abuild.buildInput(instr.as<LoadIRef>().value());
-    //   auto ibuild = build.buildInstrRaw(AIG_INPUT, arr.size() + 2);
-    //   for (auto ref : arr)
-    //     ibuild.addRef(aig.store.resolve(ref).as<FatAIGNodeRef>());
-    //   ibuild.other();
-    //   ibuild.addRef(instr.as<LoadIRef>().value());
-    //   ibuild.addRef(aigRef);
-    //   return;
-    // }
-    // case *HW_STORE_DEFER:
-    // case *HW_STORE: {
-    //   if (!instr.as<StoreIRef>().value().is<WireRef>())
-    //     return;
-    //   build.setInsertPoint(instr);
-    //   auto arr = abuild.buildOutput(instr.as<StoreIRef>().value());
-    //   auto ibuild = build.buildInstrRaw(AIG_OUTPUT, arr.size() + 2);
-    //   ibuild.addRef(instr.as<StoreIRef>().value().as<WireRef>());
-    //   for (auto ref : arr)
-    //     ibuild.addRef(aig.store.resolve(ref).as<FatAIGNodeRef>());
-    //   ibuild.other();
-    //   ibuild.addRef(aigRef);
-    //   return;
-    // }
-
-    // Keep all unmatched instructions, just pipe their defs/uses in/out of the
-    // AIG as IOs.
-    case *AIG_INPUT:
-    case *AIG_OUTPUT:
+    case *LOGIC_GRAPH_INPUT:
+    case *LOGIC_GRAPH_OUTPUT:
       dyno_unreachable("unreachable in forward pass");
 
     default: {
@@ -328,7 +252,6 @@ class AIGConstructPass : public Pass<AIGConstructPass> {
 
       build.insert = std::next(build.insert);
 
-      // todo: make sure we don't generate buffers thru AIG when possible.
       for (auto def : instr.defs()) {
         if (auto asWire = def->dyn_as<WireRef>())
           buildAIGInputInstr(asWire, abuild);
@@ -363,19 +286,6 @@ class AIGConstructPass : public Pass<AIGConstructPass> {
     }
     case *HW_MUX: {
       assert(instr.getNumOperands() == 4);
-      // if (instr.other(1)->is<ConstantRef>() &&
-      //     instr.other(1)->as<ConstantRef>().allBitsUndef()) {
-      //   abuild.buildNOP(instr.def(0)->as<WireRef>(),
-      //                   instr.other(2)->as<HWValue>());
-      //   break;
-      // }
-      // if (instr.other(2)->is<ConstantRef>() &&
-      //     instr.other(2)->as<ConstantRef>().allBitsUndef()) {
-      //   abuild.buildNOP(instr.def(0)->as<WireRef>(),
-      //                   instr.other(1)->as<HWValue>());
-      //   break;
-      // }
-
       abuild.buildMUX(
           instr.def(0)->as<WireRef>(), instr.other(0)->as<HWValue>(),
           instr.other(1)->as<HWValue>(), instr.other(2)->as<HWValue>());
@@ -403,28 +313,29 @@ class AIGConstructPass : public Pass<AIGConstructPass> {
                            instr.other(0)->as<WireRef>(), instr.isOpc(OP_SEXT));
       break;
     }
-      // default:
-      //   return;
     }
     destroyMap[instr] = 1;
   }
 
   void runOnProc(ProcessIRef proc) {
-    aigRef = ctx.getStore<AIGObj>().create();
+    graphRef = ctx.getStore<LogicGraphObj>().create(ctx.getCtx<CoreDialectContext>().symbols);
 
-    AIGBuilder abuild{ctx, aigRef->aig};
+    AIGBuilder abuild{ctx, graphRef->graph};
+
+    HWInstrBuilder graphBuild{ctx, proc};
+    graphBuild.buildInstrRaw(LOGIC_GRAPH_DEF, 1).addRef(graphRef);
+
     build.setInsertPoint(proc.block().begin());
-    build.buildInstrRaw(AIG_GRAPH, 1).addRef(aigRef);
 
-    for (auto instr : Range{proc.block()}.earlyincr()) {
+    for (auto instr : Range{proc.block()}.earlyincr())
       handleInstr(instr, abuild);
-    }
+
+    graphRef.rebuildCaches();
   }
 
   void runOnModule(ModuleIRef module) {
-    for (auto proc : module.procs()) {
+    for (auto proc : module.procs())
       runOnProc(proc);
-    }
   }
 
 public:

@@ -10,7 +10,7 @@
 #include "hw/HWTypeIDs.h"
 #include "meta/MetaContext.h"
 #include "op/OpContext.h"
-#include "aig/AIGContext.h"
+#include "aig/LogicContext.h"
 #include "hw/HWPrinter.h"
 #include "hw/IDs.h"
 #include "hw/Register.h"
@@ -165,7 +165,7 @@ int main(int argc, char **argv) {
   CoreDialectContext coreContext;
   MetaDialectContext metaContext;
   OpDialectContext opContext;
-  AIGDialectContext aigContext;
+  LogicDialectContext aigContext;
   TypeDialectContext typeContext;
   ctx.registerDialect(coreContext);
   ctx.registerDialect(hwContext);

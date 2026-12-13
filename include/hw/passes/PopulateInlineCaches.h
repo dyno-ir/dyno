@@ -1,4 +1,6 @@
 #pragma once
+#include "aig/LogicContext.h"
+#include "aig/LogicGraph.h"
 #include "dyno/Pass.h"
 #include "hw/HWContext.h"
 #include "hw/Module.h"
@@ -12,6 +14,7 @@ class PopulateInlineCachesPass : public Pass<PopulateInlineCachesPass> {
 public:
   void runModule(ModuleIRef mod) { mod.rebuildCache(); }
   void runFunction(FunctionIRef func) { func.rebuildCache(); }
+  void runLogicGraph(LogicGraphRef graph) { graph.rebuildCaches(); }
 
   void run() {
     // add others if rebuilding cache ever required
@@ -21,10 +24,15 @@ public:
     for (auto func : ctx.getStore<Function>()) {
       runFunction(func.iref());
     }
+    for (auto graph : ctx.getStore<LogicGraphObj>()) {
+      runLogicGraph(graph);
+    }
   }
 
-  static constexpr auto runFuncs = mk_tuple(
-      &PopulateInlineCachesPass::run, &PopulateInlineCachesPass::runModule);
+  static constexpr auto runFuncs =
+      mk_tuple(&PopulateInlineCachesPass::run,
+               &PopulateInlineCachesPass::runModule,
+               &PopulateInlineCachesPass::runLogicGraph);
 
   explicit PopulateInlineCachesPass(Context &ctx) : ctx(ctx) {}
   auto make(Context &ctx) { return PopulateInlineCachesPass{ctx}; }

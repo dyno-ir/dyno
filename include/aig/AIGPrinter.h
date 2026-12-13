@@ -1,7 +1,7 @@
 #pragma once
 
-#include "aig/AIG.h"
-#include "support/Debug.h"
+#include "aig/LogicGraph.h"
+#include "support/ErrorRecovery.h"
 #include <format>
 #include <functional>
 #include <ostream>
@@ -11,27 +11,27 @@ namespace dyno {
 class AIGDotPrinter {
   std::ostream &os;
 
-  std::string formatName(AIGNodeTRef node) {
+  std::string formatName(LogicBitRef node) {
     if (!node)
       return "null";
-    if (node.isSpecial())
-      return std::format("fat{}", node.idx().get() - AIGObjID::FAT_ID_START);
-    return std::format("{}", node.idx().get());
+    return std::format("{}", node.idx());
   }
 
-  void dumpEdge(AIGNodeTRef a, AIGNodeTRef b) {
+  void dumpEdge(LogicBitRef a, LogicBitRef b) {
     std::print(os, "{} -> {}{}\n", formatName(a), formatName(b),
                a.invert() ? "[style=dotted]" : "");
   }
 
 public:
-  void print(
-      AIG &aig,
-      std::function<void(std::ostream &os, AIGNodeTRef)> labelFunc = nullptr) {
-    os << "digraph aig {\n";
+  void print(LogicGraph &aig,
+             std::function<void(std::ostream &os, LogicBitRef)> labelFunc = nullptr) {
+    os << "digraph logic {\n";
     os << "rankdir=LR\n";
     os << "node [shape=box]\n";
-    for (auto node : aig.gates()) {
+    for (auto instr : aig.instrs()) {
+      if (!instr.isOpc(OP_AND))
+        report_fatal_error("unsupported logic graph opcode");
+      auto node = instr.def(0).as<LogicBitRef>();
       os << formatName(node);
       if (labelFunc) {
         os << " [label=\"";
@@ -41,23 +41,20 @@ public:
       os << "\n";
     }
     os << "node [shape=doublecircle]\n";
-    // for (auto node : aig.outputs) {
-    //   dumpEdge(node.as<AIGNodeRef>()[0], node.as<AIGNodeTRef>());
-    //   os << formatName(node.as<AIGNodeTRef>()) << " [label=\""; os <<
-    //   "\"]\n";
-    // }
-    for (auto node : aig.gates()) {
-      for (auto op : node)
-        dumpEdge(op, node);
+    for (auto instr : aig.instrs()) {
+      if (!instr.isOpc(OP_AND))
+        report_fatal_error("unsupported logic graph opcode");
+      auto node = instr.def(0).as<LogicBitRef>();
+      auto defI = node.defI();
+      dumpEdge(defI.other(0).as<LogicBitRef>(), node);
+      dumpEdge(defI.other(1).as<LogicBitRef>(), node);
     }
-    for (auto node : aig.outputs) {
-      dumpEdge(node.as<AIGNodeRef>()[0], node.as<AIGNodeTRef>());
-    }
+    for (auto [out, op] : aig.outputs)
+      dumpEdge(out, out);
     os << "}\n";
   }
 
-public:
   explicit AIGDotPrinter(std::ostream &os) : os(os) {}
 };
 
-}; // namespace dyno
+} // namespace dyno

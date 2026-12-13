@@ -1,67 +1,67 @@
 #pragma once
 
-#include "aig/AIG.h"
+#include "aig/LogicGraph.h"
 #include "support/Debug.h"
+#include "dyno/ObjMap.h"
 #include "support/TruthTable.h"
+#include <algorithm>
 #include <cassert>
+#include <iterator>
 #include <print>
 
 namespace dyno {
 
 template <std::unsigned_integral Word> class AIGSim {
-  using StateMap = AIGNodeMap<Vec<Word>>;
-
-  AIG &aig;
-  StateMap state;
+  LogicGraph &aig;
+  RemapObjMap<ObjMapVec<LogicBit, Word>, LogicBitRef::ID_SHIFT> state;
 
 public:
   using word_t = Word;
 
-  AIGSim(AIG &aig) : aig(aig), state(aig) {}
-
-  void run() {
-    for (auto node : aig.gates()) {
-      runGate(node);
-    }
-    for (auto &node : aig.outputs) {
-      setState(node.template as<AIGNodeTRef>(),
-               getState(node.getSingleOperand()));
-    }
+  AIGSim(LogicGraph &aig) : aig(aig) {
+    state.resize(aig.bits().numIDs() >> LogicBitRef::ID_SHIFT);
   }
 
-  word_t runGate(AIGNodeTRef node) {
+  void run() {
+    for (auto node : aig.gates())
+      runGate(node);
+  }
+
+  word_t runGate(LogicBitRef node) {
     assert(node.isGate());
-    word_t l = getState(aig[node].operand(0));
-    word_t r = getState(aig[node].operand(1));
-    word_t res = l & r;
+    auto def = node.defI();
+    word_t res = getState(def.other(0).as<LogicBitRef>()) &
+                 getState(def.other(1).as<LogicBitRef>());
     setState(node, res);
     return res;
   }
 
-  word_t getState(AIGNodeTRef node) {
-    if (node.invert()) {
+  word_t getState(LogicBitRef node) {
+    if (node.invert())
       return ~getState(node.nonInverted());
-    }
-    return state[node];
+    return state[node.nonInverted()];
   }
 
-  void setState(AIGNodeTRef node, word_t v) {
+  void setState(LogicBitRef node, word_t v) {
     assert(!node.invert());
-    state[node] = v;
+    state[node.nonInverted()] = v;
   }
 
-  void resetIO() { state.resetSpecial(aig, 0); }
-  void setInput(unsigned i, word_t val) { setState(aig.inputs[i], val); }
-  word_t getInput(unsigned i) { return state[aig.inputs[i]]; }
-  word_t getOutput(unsigned i) { return state[aig.outputs[i]]; }
+  void resetIO() {
+    state.clear();
+    state.resize(aig.bits().numIDs() >> LogicBitRef::ID_SHIFT);
+  }
+  void setInput(unsigned i, word_t val) { setState(aig.inputs[i].bit, val); }
+  word_t getInput(unsigned i) { return getState(aig.inputs[i].bit); }
+  word_t getOutput(unsigned i) { return getState(aig.outputs[i].bit); }
 
-  static bool lec(AIG &a, AIG &b) {
-    if (a.inputs.size() != b.inputs.size() ||
-        a.outputs.size() != b.outputs.size()) {
+  static bool lec(LogicGraph &a, LogicGraph &b) {
+    unsigned numInputs = a.inputs.size();
+    unsigned otherNumInputs = b.inputs.size();
+    if (numInputs != otherNumInputs || a.outputs.size() != b.outputs.size()) {
       DYNO_DBG(dbgs() << "[LEC] Incompatible AIG");
       return false;
     }
-    unsigned numInputs = a.inputs.size();
     unsigned numOutputs = a.outputs.size();
     if (numInputs == 0 || numOutputs == 0)
       return true;

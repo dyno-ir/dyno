@@ -142,8 +142,8 @@ public:
                        OP_CASE, OP_CASE_DEFAULT, HW_CASE_Z, HW_CASE_X,
                        HW_COMB_PROCESS_DEF, HW_INIT_PROCESS_DEF,
                        HW_FINAL_PROCESS_DEF, HW_SEQ_PROCESS_DEF,
-                       HW_LATCH_PROCESS_DEF, HW_NETLIST_PROCESS_DEF, AIG_OUTPUT,
-                       AIG_INPUT) ||
+                       HW_LATCH_PROCESS_DEF, HW_NETLIST_PROCESS_DEF,
+                       LOGIC_GRAPH_DEF, LOGIC_GRAPH_OUTPUT, LOGIC_GRAPH_INPUT) ||
            (keepLoadStoreOrder && instr.isOpc(HW_LOAD));
   }
 
@@ -179,17 +179,6 @@ public:
       it = instrDedupeMap.find_next(it);
     }
 
-#ifdef DYNO_ENABLE_DEBUG
-    for (auto [k, v] : instrDedupeMap)
-      if (v == instr) {
-        std::print(std::cout, "missed deleting, old={:x} new={:x}\n",
-                   uint32_t(k), hash);
-        for (auto def : instr.defs())
-          def.replace(FatDynObjRef{nullref});
-        dumpInstr(instr);
-        assert(0);
-      }
-#endif
     instrHashes.get_ensure(instr) = 0;
   }
 

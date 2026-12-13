@@ -1,4 +1,4 @@
-#include "aig/AIGContext.h"
+#include "aig/LogicContext.h"
 #include "aig/PrintParse.h"
 #include "dyno/BlockCompare.h"
 #include "dyno/Context.h"
@@ -53,12 +53,12 @@ CmdLineArg<Vec<StringRef>> argTestOnly{
 
 using DynoTestParser =
     Parser<CoreDialectParser, MetaDialectParser, OpDialectParser,
-           HWDialectParser, AIGDialectParser, TestDialectParser>;
+           HWDialectParser, LogicDialectParser, TestDialectParser>;
 
 class DynoTestPrinter
     : public ContextPrinterWrapper<CoreDialectPrinter, MetaDialectPrinter,
                                    OpDialectPrinter, HWDialectPrinter,
-                                   AIGDialectPrinter, TestDialectPrinter> {
+                                   LogicDialectPrinter, TestDialectPrinter> {
 public:
   DynoTestPrinter(Context &ctx, std::ostream &os)
       : ContextPrinterWrapper(ctx, os) {
@@ -73,7 +73,7 @@ int main(int argc, char **argv) {
   ctx.add<HWDialectContext>();
   ctx.add<CoreDialectContext>(&symbols);
   ctx.add<OpDialectContext>();
-  ctx.add<AIGDialectContext>();
+  ctx.add<LogicDialectContext>();
   ctx.add<TestDialectContext>();
   ctx.add<MetaDialectContext>();
 

@@ -125,7 +125,7 @@ public:
     return true;
   }
 
-  bool printType(FatDynObjRef<> ref, bool def) {
+  bool printType(FatDynObjRef<> ref, bool didIntroduce) {
     auto &os = base->str;
     auto type = ref.as<FatTypeRef>();
     switch (type.typeID()) {

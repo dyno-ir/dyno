@@ -1,11 +1,30 @@
 #pragma once
 
-#include "aig/AIG.h"
+#include "aig/LogicGraph.h"
 #include "support/Debug.h"
+#include "dyno/ObjMap.h"
+#include "support/TempBind.h"
 #include <algorithm>
 #include <cassert>
 
 namespace dyno {
+
+class AIGNodeRemap {
+  RemapObjMap<ObjMapVec<LogicBit, LogicBitRef>, LogicBitRef::ID_SHIFT> map;
+
+public:
+  void clear() { map.clear(); }
+  void resize(size_t sz) { map.resize(sz, nullref); }
+  void insert(LogicBitRef old, LogicBitRef newBit) {
+    map.get_ensure(old.nonInverted()) = newBit;
+  }
+  LogicBitRef operator[](LogicBitRef old) {
+    auto bit = map[old.nonInverted()];
+    if (!bit)
+      return nullref;
+    return old.invert() ? bit.inverted() : bit;
+  }
+};
 
 class AIGBalance {
 public:
@@ -14,36 +33,35 @@ public:
   };
   Config config;
 
-  SmallVec<AIGNodeTRef, 8> findMulti(AIGNodeTRef root) {
+  SmallVec<LogicBitRef, 8> findMulti(LogicBitRef root) {
     assert(root.isGate());
-    SmallVec<AIGNodeTRef, 8> dfs;
-    SmallVec<AIGNodeTRef, 8> multi;
-    auto handleNode = [&](AIGNodeTRef node) {
-      // TODO: stop if multigate to large?
+    SmallVec<LogicBitRef, 8> dfs;
+    SmallVec<LogicBitRef, 8> multi;
+    auto handleNode = [&](LogicBitRef node) {
       if (node.invert() || node.isTerminator() ||
           aig.getUseCount(node) > config.maxUseCount)
         multi.push_back(node);
       else
         dfs.push_back(node);
     };
-    aig[root].operands().for_each(handleNode);
+    root.defI().others().as<LogicBitRef>().for_each(handleNode);
     while (!dfs.empty()) {
       auto node = dfs.pop_back_val();
-      aig[node].operands().for_each(handleNode);
+      node.defI().others().as<LogicBitRef>().for_each(handleNode);
     }
     return multi;
   }
 
-  AIGNodeTRef createNew(AIGNodeTRef old, AIGNodeTRef lhs, AIGNodeTRef rhs) {
-    AIGNodeTRef node = newAig.createAND(lhs, rhs);
-    if (!old.isSpecial()) {
-      remap.insert(old, node);
-      height.get_ensure(node) = 1 + std::max(height[lhs], height[rhs]);
-    }
+  LogicBitRef createNew(LogicBitRef old, LogicBitRef lhs, LogicBitRef rhs) {
+    auto node = newAig->createAND(lhs, rhs);
+    remap.insert(old, node);
+    height.get_ensure(node.nonInverted()) =
+        1 + std::max(height[lhs.nonInverted()],
+                     height[rhs.nonInverted()]);
     return node;
   }
 
-  void rebalanceMulti(AIGNodeTRef root, SmallVecImpl<AIGNodeTRef> &multi) {
+  void rebalanceMulti(LogicBitRef root, SmallVecImpl<LogicBitRef> &multi) {
     assert(!multi.empty());
     if (multi.size() == 1) {
       remap.insert(root, multi[0]);
@@ -53,15 +71,10 @@ public:
       createNew(root, remap[multi[0]], remap[multi[1]]);
       return;
     }
-    for (auto &nodeRef : multi) {
+    for (auto &nodeRef : multi)
       nodeRef = remap[nodeRef];
-    }
-    auto comp = [&](AIGNodeTRef l, AIGNodeTRef r) {
-      uint32_t lH = height[l];
-      uint32_t rH = height[r];
-      // if (lH == rH)
-      //   return newAig.getUseCount(l) < newAig.getUseCount(r);
-      return lH > rH;
+    auto comp = [&](LogicBitRef l, LogicBitRef r) {
+      return height[l.nonInverted()] > height[r.nonInverted()];
     };
     std::make_heap(multi.begin(), multi.end(), comp);
     while (true) {
@@ -71,42 +84,49 @@ public:
         return;
       std::pop_heap(multi.begin(), multi.end(), comp);
       auto rhs = multi.pop_back_val();
-      auto node = createNew(root, lhs, rhs);
-      multi.push_back(node);
+      multi.push_back(createNew(root, lhs, rhs));
       std::push_heap(multi.begin(), multi.end(), comp);
     }
   }
 
-  void balanceImpl(AIGNodeTRef root) {
-    if (root.isTerminator() || remap.contains(root))
+  void balanceImpl(LogicBitRef root) {
+    if (root.isTerminator() || remap[root])
       return;
     auto multi = findMulti(root);
     DYNO_DBGV(dbgs() << "[Balance] Multigate " << Range{multi});
-    AIG::simplifyMulti(multi);
+    aig.simplifyMulti(multi);
     DYNO_DBGV(dbgs() << " simplified to " << Range{multi} << '\n');
-    for (auto &node : multi) {
+    for (auto node : multi)
       balanceImpl(node);
-    }
     rebalanceMulti(root, multi);
   }
 
-  AIG run() {
-    remap.reset(aig);
-    newAig = aig.cloneInputs();
-    remap.setupInputMap(aig, newAig);
-    height.reset(newAig, 0);
-    for (auto out : aig.outputs) {
-      balanceImpl(out.getSingleOperand());
-      newAig.createOutput(remap[out.getSingleOperand()]);
+  LogicGraph run() {
+    LogicGraph graph{aig.core.symbols};
+    auto tok = newAig.bind(&graph);
+    remap.clear();
+    remap.resize(aig.bits().numIDs() >> LogicBitRef::ID_SHIFT);
+    height.clear();
+    remap.insert(aig.getZero(), graph.getZero());
+    height.get_ensure(graph.getZero().nonInverted()) = 0;
+    for (auto oldInput : aig.inputs) {
+      auto newInput = graph.createInput();
+      remap.insert(oldInput.bit, newInput);
+      height.get_ensure(newInput.nonInverted()) = 0;
     }
-    return std::move(newAig);
+    for (auto out : aig.outputs) {
+      balanceImpl(out.bit.nonInverted());
+      graph.createOutput(remap[out.bit]);
+    }
+    return graph;
   }
 
-  AIG &aig;
-  AIG newAig;
+  LogicGraph &aig;
+  TempBindPtr<LogicGraph> newAig;
   AIGNodeRemap remap;
-  AIGNodeVecMap<uint32_t> height;
+  RemapObjMap<ObjMapVec<LogicBit, uint32_t>, LogicBitRef::ID_SHIFT> height;
 
-  AIGBalance(AIG &aig) : aig(aig) {}
+  AIGBalance(LogicGraph &aig) : aig(aig) {}
 };
-}; // namespace dyno
+
+} // namespace dyno

@@ -78,7 +78,7 @@ __attribute__((used)) void dumpObj(FatDynObjRef<> obj) {
   print.reset();
   if (auto asInstr = obj.dyn_as<InstrRef>())
     return dumpInstr(asInstr);
-  HWPrinter{dbgs()}.printDef(obj);
+  HWPrinter{dbgs()}.printDefOrUse(obj, false);
   if (!obj.isCustom())
     dbgs() << "[" << obj.getObjID() << "]";
 };

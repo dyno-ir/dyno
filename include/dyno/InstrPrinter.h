@@ -197,19 +197,9 @@ public:
       isDefault[dial] = 1;
   }
 
-  void printUse(FatDynObjRef<> ref) {
+  void printDefOrUse(FatDynObjRef<> ref, bool didIntroduce) {
     if (auto func = interfaces.getVal<type::print_fn>(ref.getDialectID())) {
-      if (func(ref, false))
-        return;
-    }
-    printTypeDefault(ref);
-    // str << '[' << ref.getObjID() << "]";
-    // printCustom(ref);
-  }
-
-  void printDef(FatDynObjRef<> ref) {
-    if (auto func = interfaces.getVal<type::print_fn>(ref.getDialectID())) {
-      if (func(ref, true))
+      if (func(ref, didIntroduce))
         return;
     }
     printTypeDefault(ref);
@@ -242,12 +232,12 @@ public:
       return;
     }
 
-    if (Operand::isDefUseOperand(ref) || forceIntroduce) {
+    if (tyI[ref].printIntroduceUses() || forceIntroduce) {
       auto [found, name] = introduceNameFor(ref);
       str << '%' << name.str();
       if (!found) {
-        str << (Operand::isDefUseOperand(ref) ? ":?" : ":");
-        printUse(ref);
+        str << (tyI[ref].printDefUseAgnostic() ? ":" : ":?");
+        printDefOrUse(ref, true);
       }
       return;
     }
@@ -258,7 +248,7 @@ public:
     if (it) {
       str << '%' << it.val().str();
     } else {
-      printUse(ref);
+      printDefOrUse(ref, false);
     }
   }
 
@@ -277,7 +267,7 @@ public:
       str << ":";
     }
     if (!found)
-      printDef(ref);
+      printDefOrUse(ref, true);
   }
 
   void reset() {
@@ -474,7 +464,7 @@ public:
     }
   }
 
-  bool printTypeCore(FatDynObjRef<> ref, bool def) {
+  bool printTypeCore(FatDynObjRef<> ref, bool didIntroduce) {
     switch (ref.getTyID()) {
     case CORE_CONSTANT.type: {
       base.str << '#' << ref.as<ConstantRef>();
@@ -483,7 +473,7 @@ public:
     case CORE_SYMBOL.type: {
       auto asSymb = ref.as<SymbolRef>();
       base.str << "symbol";
-      if (!def || asSymb->type) {
+      if (!didIntroduce || asSymb->type) {
         std::print(base.str, "(\"{}\"", asSymb->name);
         if (asSymb->type) {
           std::print(base.str, ", ");

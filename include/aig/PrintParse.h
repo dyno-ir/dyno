@@ -1,97 +1,89 @@
 #pragma once
 
-#include "aig/AIG.h"
 #include "aig/IDs.h"
+#include "aig/LogicContext.h"
+#include "aig/LogicGraph.h"
 #include "dyno/DialectInfo.h"
 #include "dyno/IDImpl.h"
 #include "dyno/InstrPrinter.h"
 #include "dyno/Obj.h"
 #include "dyno/Parser.h"
+#include "op/PrintParse.h"
+#include "support/Lexer.h"
+#include "support/MacroUtil.h"
+#include "support/Result.h"
+
 namespace dyno {
 
-class AIGDialectPrinter {
+class LogicDialectPrinter {
 public:
-  static constexpr DialectID dialect{DIALECT_AIG};
+  static constexpr DialectID dialect{DIALECT_LOGIC};
   PrinterBase *base;
 
-  AIGDialectPrinter(PrinterBase *base) : base(base) {
+  LogicDialectPrinter(PrinterBase *base) : base(base) {
     base->interfaces.registerVal<PrinterBase::type::print_fn>(
-        DIALECT_AIG,
-        CallableRef{this, BindMethod<&AIGDialectPrinter::printAIGType>::fv});
+        DIALECT_LOGIC,
+        CallableRef{this,
+                    BindMethod<&LogicDialectPrinter::printLogicType>::fv});
+    base->interfaces.registerVal<PrinterBase::name_fn>(
+        DIALECT_LOGIC,
+        CallableRef{this, BindMethod<&LogicDialectPrinter::getLogicName>::fv});
   }
 
-  bool printAIGType(FatDynObjRef<> ref, bool def) {
-    auto &str = base->str;
-
+  std::optional<IntroducedName> getLogicName(FatDynObjRef<> ref) {
     switch (ref.getTyID()) {
-    case AIG_AIG.type: {
-      auto &asAIG = ref.as<AIGObjRef>()->aig;
-      str << "aig(\n";
+    case LOGIC_GRAPH.type:
+      return IntroducedName{ref.getObjID(), std::to_array("g\0\0")};
+    case LOGIC_BIT.type:
+      return IntroducedName{ref.getObjID().num >> LogicBitRef::ID_SHIFT,
+                            std::to_array("n\0\0")};
+    default:
+      return std::nullopt;
+    }
+  }
 
+  bool printLogicType(FatDynObjRef<> ref, bool didIntroduce) {
+    switch (ref.getTyID()) {
+    case LOGIC_GRAPH.type: {
+      auto graphRef = ref.as<LogicGraphRef>();
+      base->str << "logic.graph";
+      for (auto bit : graphRef->graph.bits())
+        if (bit.hasSingleDef())
+          base->introduceNameFor(bit);
+      base->str << " {\n";
       base->indentPrint.addIndent();
-
-      for (auto obj : asAIG.gates()) {
-        base->indentPrint.printIndent();
-        auto printOperand = [&](AIGNodeTRef node) {
-          if (node.invert())
-            str << "!";
-          if (node.isSpecial())
-            // don't print ref here for consistency. If we can get AIG obj info
-            // for FAT_AIG_NODE we can switch this back and make both print the
-            // obj ref.
-            str << "$fat" << node.idx() - AIGObjID::FAT_ID_START;
-          // base->printRefOrUse(asAIG[node].nonInverted().as<FatAIGNodeRef>());
-          else
-            str << "$" << node.idx();
-        };
-
-        printOperand(obj);
-        str << " = node ";
-        printOperand(obj->op[0]);
-        str << ", ";
-        printOperand(obj->op[1]);
-        str << "\n";
+      ContextPrinterWrapper<CoreDialectPrinter, OpDialectPrinter,
+                            LogicDialectPrinter>
+          graphPrinter{graphRef->graph.ctx, base->str};
+      graphPrinter.setDefaultDialects({DIALECT_CORE, DIALECT_OP, DIALECT_HW});
+      graphPrinter.indentPrint.indent = base->indentPrint.indent;
+      for (auto instr : graphRef->graph.instrs()) {
+        graphPrinter.indentPrint.printIndent();
+        graphPrinter.printInstr(instr);
       }
       base->indentPrint.removeIndent();
       base->indentPrint.printIndent();
-      str << ")";
+      base->str << "}";
+
       break;
     }
-    case AIG_FAT_NODE.type: {
-      FatAIGNodeRef node = ref.as<FatAIGNodeRef>();
-      auto printOperand = [&](AIGNodeTRef node) {
-        if (node.getObjID() == ObjID::invalid()) {
-          str << "null";
-          return;
-        }
-        if (node.invert())
-          str << "!";
-        if (node.isSpecial())
-          str << "$fat" << node.idx() - AIGObjID::FAT_ID_START;
-        else
-          str << "$" << node.idx();
-      };
-
-      if (node->node.op[0] == ObjID::invalid() &&
-          node->node.op[1] == ObjID::invalid()) {
-        str << "fat_node(";
-        printOperand(node.as<AIGNodeTRef>());
-        str << ")";
-      } else if (node->node.op[0] == node->node.op[1]) {
-        str << "fat_node(";
-        printOperand(node.as<AIGNodeTRef>());
-        str << ", ";
-        printOperand(node->node.op[0]);
-        str << ")";
-      } else {
-        str << "fat_node(";
-        printOperand(node.as<AIGNodeTRef>());
-        str << ", ";
-        printOperand(node->node.op[0]);
-        str << ", ";
-        printOperand(node->node.op[1]);
-        str << ")";
+    case LOGIC_BIT.type: {
+      auto bit = ref.as<LogicBitRef>();
+      if (bit.idx() == 0) {
+        base->str << (bit.invert() ? "logic.true" : "logic.false");
+        break;
       }
+      if (didIntroduce) {
+        assert(!bit.invert());
+        base->str << "logic.bit";
+        break;
+      }
+      if (bit.invert())
+        base->str << "logic.inv(";
+      base->printRefOrUse(bit.nonInverted(), true);
+      if (bit.invert())
+        base->str << ")";
+
       break;
     }
     default:
@@ -101,17 +93,69 @@ public:
   }
 };
 
-class AIGDialectParser {
+class LogicDialectParser {
   ParserBase *base;
 
 public:
-  static constexpr DialectID dialect{DIALECT_AIG};
-  explicit AIGDialectParser(ParserBase *base) : base(base) {}
+  static constexpr DialectID dialect{DIALECT_LOGIC};
 
-  FatDynObjRef<> parseAIG(DialectType type, ArrayRef<char> name, bool isDef) {
-    (void)base;
-    return nullref;
+  explicit LogicDialectParser(ParserBase *base) : base(base) {
+    base->interfaces.registerVal<ParserBase::obj_parse_fn>(
+        DIALECT_LOGIC,
+        CallableRef{this, BindMethod<&LogicDialectParser::parseLogic>::fv});
+  }
+
+  Result<FatDynObjRef<>, ParseError>
+  parseLogic(DialectType type, ArrayRef<char> name, bool isDef) {
+    switch (type.type.num) {
+    case LOGIC_GRAPH.type.num: {
+      auto graphRef = base->ctx.getStore<LogicGraphObj>().create(
+          base->ctx.getCtx<CoreDialectContext>().symbols);
+      if (base->lexer->peekIs(DynoLexer::op_cbropen, DynoLexer::op_rbropen)) {
+        Parser<CoreDialectParser, OpDialectParser, LogicDialectParser>
+            graphParser{graphRef->graph.ctx};
+        for (auto [idx, ref] : base->identMap.entries())
+          graphParser.identMap.insertOrAssign(idx, std::move(ref));
+        graphParser.forwardDef = base->forwardDef;
+        graphParser.lexer.set(&*base->lexer);
+        uint32_t openType = base->lexer->Peek().type;
+        if (auto res = graphParser.parseBlockContents(graphRef, openType); !res)
+          return std::move(res.error());
+        for (auto [idx, ref] : graphParser.identMap.entries()) {
+          base->identMap.insertOrAssign(idx, std::move(ref));
+          if (graphParser.forwardDef.getDyn(idx))
+            base->forwardDef.setDyn(idx);
+        }
+      }
+      return graphRef;
+    }
+    case LOGIC_BIT.type.num: {
+      return base->ctx.getCtx<LogicGraphContext>()
+          .getStore<LogicBit>()
+          .create();
+    }
+    case LOGIC_INV.type.num: {
+      DYNO_EXPECT(base->lexer->popExpect(DynoLexer::op_rbropen));
+      DYNO_EXPECT(ref, base->parseUseOperand());
+      DYNO_EXPECT(base->lexer->popExpect(DynoLexer::op_rbrclose));
+      auto bit = ref.dyn_as<LogicBitRef>();
+      if (!bit)
+        return base->lexer->makeErrorOnPeekToken(
+            "logic.inv operand is not logic.bit");
+      return bit.inverted();
+    }
+    case LOGIC_TRUE.type.num: {
+      return base->ctx.getCtx<LogicGraphContext>().getStore<LogicBit>().resolve(
+          ObjRef<LogicBit>{ObjID{1}});
+    }
+    case LOGIC_FALSE.type.num: {
+      return base->ctx.getCtx<LogicGraphContext>().getStore<LogicBit>().resolve(
+          ObjRef<LogicBit>{ObjID{0}});
+    }
+    default:
+      return nullref;
+    }
   }
 };
 
-}; // namespace dyno
+} // namespace dyno

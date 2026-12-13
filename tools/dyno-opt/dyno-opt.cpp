@@ -1,4 +1,4 @@
-#include "aig/AIGContext.h"
+#include "aig/LogicContext.h"
 #include "dyno/Context.h"
 #include "dyno/DialectInfo.h"
 #include "dyno/Lexer.h"
@@ -76,7 +76,7 @@ int main(int argc, char **argv) {
   CoreDialectContext coreContext;
   MetaDialectContext metaContext;
   OpDialectContext opContext;
-  AIGDialectContext aigContext;
+  LogicDialectContext aigContext;
   TypeDialectContext typeContext;
   ctx.registerDialect(coreContext);
   ctx.registerDialect(hwContext);

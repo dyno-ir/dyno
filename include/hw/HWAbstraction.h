@@ -1,6 +1,8 @@
 #pragma once
 #include "BitRange.h"
 #include "HWValue.h"
+#include "aig/LogicContext.h"
+#include "aig/LogicGraph.h"
 #include "dyno/CFG.h"
 #include "dyno/Constant.h"
 #include "dyno/Context.h"
@@ -1847,6 +1849,14 @@ public:
       ctx.getStore<StringObj>().destroy(obj.as<StringObjRef>());
       break;
     }
+    case *LOGIC_GRAPH: {
+      ctx.getStore<LogicGraphObj>().destroy(obj.as<LogicGraphRef>());
+      break;
+    }
+    case *LOGIC_BIT:
+      // todo: cleaner. per-type delete def bit? or just overwrite to noop in
+      // context and use context object destructor
+      break;
     default:
       dyno_unreachable("deleting unknown object");
     }

@@ -254,6 +254,8 @@ public:
   iterator begin() const { return {*this, ptr->instrs[0].next}; }
   iterator end() const { return {*this, 0}; }
 
+  void append(InstrRef ref) { end().insertPrev(ref); }
+
   InstrRef getTerminator() const {
     if (empty())
       return nullref;

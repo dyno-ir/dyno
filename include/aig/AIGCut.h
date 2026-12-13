@@ -1,6 +1,8 @@
 #pragma once
 
-#include "aig/AIG.h"
+#include "aig/LogicGraph.h"
+#include "dyno/ObjMap.h"
+#include "hw/HWPrinter.h"
 #include "support/Debug.h"
 #include "support/TruthTable.h"
 #include <cassert>
@@ -17,13 +19,13 @@ public:
   using bloom_t = uint64_t;
 
   bloom_t bloom = 0;
-  StaticVec<AIGNodeTRef, MaxCut, uint8_t> leaves;
+  StaticVec<LogicBitRef, MaxCut, uint8_t> leaves;
   int32_t cost = 0;
   TruthTable truth;
 
   AIGCut() {}
 
-  AIGCut(AIGNodeTRef node) {
+  AIGCut(LogicBitRef node) {
     leaves.push_back(node);
     updateBloom();
   }
@@ -46,7 +48,7 @@ public:
     }
   }
 
-  void updateCost(AIG &aig) {
+  void updateCost(LogicGraph &aig) {
     // a_sz < b_sz
     // a_fanout/a_sz > b_fanout/b_sz
     // a_fanout - a_sz > b_fanout - b_sz
@@ -107,16 +109,17 @@ public:
   };
 
 private:
-  AIG &aig;
+  LogicGraph &aig;
   Config config;
-  AIGNodeVecMap<SmallVec<AIGCut, 8>> cuts;
+  RemapObjMap<ObjMapVec<LogicBit, SmallVec<AIGCut, 8>>, LogicBitRef::ID_SHIFT>
+      cuts;
 
   bool mergeCut(AIGCut &out, const AIGCut &a, const AIGCut &b) {
     auto aI = a.leaves.begin(), aEnd = a.leaves.end();
     auto bI = b.leaves.begin(), bEnd = b.leaves.end();
     while (aI != aEnd && bI != bEnd) {
-      AIGNodeTRef aL = *aI;
-      AIGNodeTRef bL = *bI;
+      LogicBitRef aL = *aI;
+      LogicBitRef bL = *bI;
       if (aL == bL) {
         out.leaves.push_back(aL);
         ++aI;
@@ -166,7 +169,7 @@ private:
     return cut.truth.expand({varMap, cut.size()}, merged.size());
   }
 
-  int insertCut(AIGNodeTRef node, const AIGCut &newCut) {
+  int insertCut(LogicBitRef node, const AIGCut &newCut) {
     DYNO_DBGV(dbgs() << Range{newCut.leaves});
     auto &nodeCuts = cuts[node];
     // Discard newCut if dominated by existing cut
@@ -221,11 +224,12 @@ private:
     }
   }
 
-  void computeCuts(AIGNodeTRef node) {
-    DYNO_DBGV(dbgs() << "[Cut] CUTS FOR: " << node << '\n');
+  void computeCuts(LogicBitRef node) {
+    auto defI = node.defI();
+    DYNO_DBGV(dbgs() << "[Cut] CUTS FOR:"; dumpInstr(defI));
     auto &nodeCuts = cuts[node];
-    AIGNodeTRef lhsRef = aig[node].operand(0);
-    AIGNodeTRef rhsRef = aig[node].operand(1);
+    LogicBitRef lhsRef = defI.other(0).as<LogicBitRef>();
+    LogicBitRef rhsRef = defI.other(1).as<LogicBitRef>();
     auto &lhsCuts = cuts[lhsRef];
     auto &rhsCuts = cuts[rhsRef];
     bool insertedTrivialCut = false;
@@ -268,20 +272,20 @@ private:
   }
 
 public:
-  AIGCutGenerator(AIG &aig) : aig(aig) {}
+  AIGCutGenerator(LogicGraph &aig) : aig(aig) {}
 
   void run() {
     assert(config.numMaxLeaves <= AIGCut::MaxCut);
-
-    cuts.reset(aig);
-    auto &zeroCut = cuts[AIGNodeTRef::zero()].emplace_back();
+    cuts.clear();
+    cuts.resize(aig.bits().numIDs() >> LogicBitRef::ID_SHIFT);
+    auto &zeroCut = cuts[aig.getZero()].emplace_back();
     zeroCut.truth = TruthTable::zero();
-    for (auto &in : aig.inputs) {
+    for (auto [in, op] : aig.inputs) {
       auto &inCut = cuts[in].emplace_back(in);
       inCut.truth = TruthTable::identity(0);
     }
-    for (auto node : aig.gates()) {
-      computeCuts(node);
+    for (auto instr : aig.instrs()) {
+      computeCuts(instr.def().as<LogicBitRef>());
     }
   }
 };

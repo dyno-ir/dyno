@@ -3,6 +3,8 @@
 #include "support/Optional.h"
 #include "support/SmallVec.h"
 #include <cassert>
+#include <optional>
+#include <utility>
 
 template <typename T> class VectorLUT {
 public:
@@ -49,6 +51,17 @@ public:
   dyno::Optional<T> &find(size_t k) {
     ensure(k);
     return data[k - base];
+  }
+
+  auto entries() {
+    auto b = base;
+    return Range{data}.transform(
+        [b](size_t i, dyno::Optional<T> &entry)
+            -> std::optional<std::pair<size_t, T>> {
+          if (!entry)
+            return std::nullopt;
+          return std::make_pair(b + i, *entry);
+        }).discard_optional();
   }
   void clear() {
     base = 0;

@@ -7,38 +7,42 @@
 #include <cstdint>
 
 namespace dyno {
-using AIGType = SpecificDialectType<DialectID{DIALECT_AIG}>;
-using AIGOpcode = SpecificDialectOpcode<DialectID{DIALECT_AIG}>;
+using LogicType = SpecificDialectType<DialectID{DIALECT_LOGIC}>;
+using LogicOpcode = SpecificDialectOpcode<DialectID{DIALECT_LOGIC}>;
 
 // clang-format off
 #define TYPES(x) \
-  x("aig",      AIG_AIG,      0 | TY_DEF_USE_START) \
-  x("fat_node", AIG_FAT_NODE, 1 | TY_DEF_USE_START) \
-  x("node",     AIG_NODE,     2)
+  x("graph", LOGIC_GRAPH, 0 | TY_DEF_USE_START, false) \
+  x("bit",   LOGIC_BIT,   1 | TY_DEF_USE_START, false) \
+  x("inv",   LOGIC_INV,   2,                    false) \
+  x("true",  LOGIC_TRUE,  3,                    false) \
+  x("false", LOGIC_FALSE, 4,                    false)
 // clang-format on
 
-#define ENUM_EXPAND(name, ident, idx) ident = idx,
-enum class AIGTyID : uint8_t { TYPES(ENUM_EXPAND) };
+#define ENUM_EXPAND(name, ident, idx, introduce) ident = idx,
+enum class LogicTyID : uint8_t { TYPES(ENUM_EXPAND) };
 #undef ENUM_EXPAND
 
-#define CEXPR_EXPAND(name, ident, idx)                                         \
-  constexpr AIGType ident{uint8_t(AIGTyID::ident)};
+#define CEXPR_EXPAND(name, ident, idx, introduce)                              \
+  constexpr LogicType ident{uint8_t(LogicTyID::ident)};
 TYPES(CEXPR_EXPAND)
 #undef CEXPR_EXPAND
 
-#define HEADER enum class AIGOpcID : uint16_t {
-#define ADD_OP(x) AIG_##x,
-#include "AIGInstrs.inc"
+#define HEADER enum class LogicOpcID : uint16_t {
+#define ADD_OP(x) LOGIC_##x,
+#include "LogicInstrs.inc"
 
 #define HEADER
 #define FOOTER
-#define ADD_OP(x) constexpr AIGOpcode AIG_##x{uint16_t(AIGOpcID::AIG_##x)};
-#include "AIGInstrs.inc"
+#define ADD_OP(x)                                                              \
+  constexpr LogicOpcode LOGIC_##x{uint16_t(LogicOpcID::LOGIC_##x)};
+#include "LogicInstrs.inc"
 
-template <> struct DialectTraits<DIALECT_AIG> {
-  constexpr static DialectInfo info{"aig"};
+template <> struct DialectTraits<DIALECT_LOGIC> {
+  constexpr static DialectInfo info{"logic"};
   constexpr static TyInfo tyInfo[] = {
-#define TYINFO_EXPAND(name, ident, idx) {name, !!((idx) & TY_DEF_USE_START)},
+#define TYINFO_EXPAND(name, ident, idx, introduce)                             \
+  {name, !!((idx) & TY_DEF_USE_START), introduce},
       TYPES(TYINFO_EXPAND)
 #undef TYINFO_EXPAND
   };
@@ -46,7 +50,7 @@ template <> struct DialectTraits<DIALECT_AIG> {
 #define HEADER
 #define FOOTER
 #define ADD_OP(x) {#x},
-#include "AIGInstrs.inc"
+#include "LogicInstrs.inc"
   };
 };
 

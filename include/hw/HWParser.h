@@ -13,7 +13,7 @@ namespace dyno {
 
 class HWParser
     : public Parser<CoreDialectParser, MetaDialectParser, TypeDialectParser,
-                    OpDialectParser, HWDialectParser, AIGDialectParser> {
+                    OpDialectParser, HWDialectParser, LogicDialectParser> {
 public:
   explicit HWParser(Context &ctx) : Parser(ctx) {}
 };

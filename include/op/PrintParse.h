@@ -21,7 +21,7 @@ public:
         CallableRef{this, BindMethod<&OpDialectPrinter::printType>::fv});
   }
 
-  bool printType(FatDynObjRef<> ref, bool def) {
+  bool printType(FatDynObjRef<> ref, bool didIntroduce) {
     auto &str = base->str;
 
     switch (ref.getTyID()) {

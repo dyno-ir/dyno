@@ -24,11 +24,10 @@
 namespace dyno {
 
 class ParserBase {
-protected:
+public:
   VectorLUT<FatDynObjRef<>> identMap;
   UnsizedBitSet<Vec<uint64_t>> forwardDef;
 
-public:
   TempBindPtr<DynoLexer> lexer;
   using obj_parse_fn = CallableRef<Result<FatDynObjRef<>, ParseError>(
       DialectType type, ArrayRef<char> name, bool isDef)>;
@@ -39,7 +38,6 @@ public:
   auto &getConstants() { return ctx.getStore<Constant>(); }
   auto &getCFG() { return ctx.getCtx<CoreDialectContext>().cfg; }
 
-public:
   struct ParseOperand {
     FatDynObjRef<> ref;
     bool isDef;
@@ -48,7 +46,6 @@ public:
 protected:
   Result<FatDynObjRef<>, ParseError> parseObject(ArrayRef<char> name,
                                                  bool isDef) {
-    // auto state = lexer->getState();
     DYNO_EXPECT(type, lexer->popExpectType());
     auto fn = interfaces.template getVal<obj_parse_fn>(type.getDialectID());
     assert(fn);
@@ -90,13 +87,10 @@ protected:
         if (!isDef)
           forwardDef.setDyn(ident.ident.idx);
       } else {
-
-        // todo: remove (legacy format support)
         if (lexer->peekExpectType()) {
           DYNO_EXPECT(unusedObj, parseObject(ArrayRef(identStr), true));
           ctx.destroy(unusedObj);
         }
-
         isDef = true;
         obj = *ref;
       }
@@ -141,12 +135,21 @@ public:
     return operand.ref;
   }
 
-  Result<void, ParseError> parseBlockContents(BlockRef block) {
-    DYNO_EXPECT(lexer->popExpect(DynoLexer::op_cbropen));
+  template <typename BlockT>
+  Result<void, ParseError>
+  parseBlockContents(BlockT block, uint32_t openType = DynoLexer::op_cbropen) {
+    uint32_t close;
+    if (openType == DynoLexer::op_cbropen)
+      close = DynoLexer::op_cbrclose;
+    else if (openType == DynoLexer::op_rbropen)
+      close = DynoLexer::op_rbrclose;
+    else
+      return lexer->makeErrorOnPeekToken("invalid block bracket");
+    DYNO_EXPECT(lexer->popExpect(openType));
 
-    while (!lexer->popIf(DynoLexer::op_cbrclose)) {
+    while (!lexer->popIf(close)) {
       DYNO_EXPECT(instr, parseInstr());
-      block.end().insertPrev(instr);
+      block.append(instr);
     }
 
     return {};

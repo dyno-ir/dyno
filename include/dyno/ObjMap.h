@@ -13,7 +13,9 @@ template <typename K, typename Container> class ObjMap {
 
 public:
   Container elements;
+  using key_type = K;
   using V = Container::value_type;
+  using value_type = V;
 
   void ensure(ObjRef<K> ref) {
     if (inRange(ref)) [[likely]] {
@@ -141,6 +143,39 @@ public:
 
   auto begin() { return iterator{elements.begin(), 0}; }
   auto end() { return iterator{elements.end(), (uint32_t)elements.size()}; }
+};
+
+template <typename ObjMapT, uint32_t Shift>
+class RemapObjMap {
+  using K = typename ObjMapT::key_type;
+
+  ObjMapT map;
+
+  static ObjRef<K> remap(ObjRef<K> ref) {
+    return ObjRef<K>{ObjID(ref.getObjID().num >> Shift)};
+  }
+
+public:
+  using value_type = typename ObjMapT::value_type;
+
+  void ensure(ObjRef<K> ref) { map.ensure(remap(ref)); }
+  bool inRange(ObjRef<K> ref) { return map.inRange(remap(ref)); }
+  void reserve(size_t sz) { map.reserve(sz); }
+  void resize(size_t sz) { map.resize(sz); }
+  void resize(size_t sz, const value_type &v) { map.resize(sz, v); }
+  void clear() { map.clear(); }
+  size_t size() { return map.size(); }
+
+  value_type &operator[](ObjRef<K> ref) { return map[remap(ref)]; }
+  const value_type &operator[](ObjRef<K> ref) const { return map[remap(ref)]; }
+  value_type *find(ObjRef<K> ref) { return map.find(remap(ref)); }
+  const value_type *find(ObjRef<K> ref) const {
+    return const_cast<RemapObjMap *>(this)->find(ref);
+  }
+  value_type &get_ensure(ObjRef<K> ref) { return map.get_ensure(remap(ref)); }
+
+  auto begin() { return map.begin(); }
+  auto end() { return map.end(); }
 };
 
 template <typename K, typename V> struct ObjMapVecT {

@@ -1,6 +1,4 @@
 #pragma once
-#include "aig/AIG.h"
-#include "aig/AIGPrinter.h"
 #include "aig/IDs.h"
 #include "aig/PrintParse.h"
 #include "dyno/Context.h"
@@ -75,7 +73,7 @@ public:
 class HWPrinter : public HWPrinterImpl<HWPrinter>,
                   public PrinterWrapper<CoreDialectPrinter, MetaDialectPrinter,
                                         OpDialectPrinter, HWDialectPrinter,
-                                        AIGDialectPrinter, TypeDialectPrinter> {
+                                        LogicDialectPrinter, TypeDialectPrinter> {
   friend class HWPrinterImpl<HWPrinter>;
 
 public:
@@ -128,7 +126,7 @@ class HWCtxPrinter
     : public HWPrinterImpl<HWCtxPrinter>,
       public ContextPrinterWrapper<CoreDialectPrinter, MetaDialectPrinter,
                                    OpDialectPrinter, HWDialectPrinter,
-                                   AIGDialectPrinter> {
+                                   LogicDialectPrinter> {
   friend class HWPrinterImpl<HWCtxPrinter>;
 
 public:
