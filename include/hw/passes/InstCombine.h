@@ -210,8 +210,8 @@ private:
     switch (*ref.getType()) {
     case *HW_WIRE:
       return replaceUses(ref.as<WireRef>(), newRef.as<HWValue>());
-    case *HW_POINTER:
-      return replaceUses(ref.as<PointerRef>(), newRef.as<HWAddress>());
+    case *HW_PTR:
+      return replaceUses(ref.as<HWPtrRef>(), newRef.as<HWAddress>());
     case *HW_REGISTER:
       return replaceUses(ref.as<RegisterRef>(), newRef.as<RegisterRef>());
     default:
@@ -263,7 +263,7 @@ private:
     oldR.replaceAllUsesWith(newR,
                             [&](OperandRef ref) { cseMap.erase(ref.instr()); });
   }
-  void replaceUses(PointerRef pointer, HWAddress newVal) {
+  void replaceUses(HWPtrRef pointer, HWAddress newVal) {
     replaceUsesWirePtr(pointer, newVal);
   }
 #define replaceAllUsesWith static_assert(0, "use this->replaceUses")
@@ -1492,8 +1492,8 @@ private:
            outWire.getSingleUse()->instr().isOpc(HW_INSERT)) {
       auto other = outWire.getSingleUse()->instr().as<InsertIRef>();
 
-      auto insGEP = insert.addr().dyn_as<PointerRef>();
-      auto othGEP = other.addr().dyn_as<PointerRef>();
+      auto insGEP = insert.addr().dyn_as<HWPtrRef>();
+      auto othGEP = other.addr().dyn_as<HWPtrRef>();
       if (!!insGEP != !!othGEP ||
           (insGEP &&
            !addressingFragsEqual(insGEP.getDef().instr().as<GEPIRef>(),
@@ -2341,14 +2341,13 @@ private:
     // todo: uncomment. need to handle poison semantics everywhere or prioritize
     // in instcombine?
     // if (oob) {
-    //   replaceUses(instr.def()->as<PointerRef>(), ConstantRef::undef32());
+    //   replaceUses(instr.def()->as<HWPtrRef>(), ConstantRef::undef32());
     //   deleteMatchedInstr(instr);
     //   return PAT_TRUE;
     // }
 
     if (terms.empty()) {
-      replaceUses(instr.def()->as<PointerRef>(),
-                  ConstantRef::fromU32(baseOffs));
+      replaceUses(instr.def()->as<HWPtrRef>(), ConstantRef::fromU32(baseOffs));
       deleteMatchedInstr(instr);
       return PAT_TRUE;
     }
@@ -2682,7 +2681,7 @@ private:
     currentReplaced.clear();
 
     if (instr.getNumDefs() == 1) {
-      if (instr.def(0)->thin().getType() == Any{HW_WIRE, HW_POINTER} &&
+      if (instr.def(0)->thin().getType() == Any{HW_WIRE, HW_PTR} &&
           instr.def(0)->as<FatDynObjRef<InstrDefUse>>()->getNumUses() == 0) {
         // DCE unused instruction
         deleteMatchedInstr(instr);
@@ -2706,7 +2705,7 @@ private:
     for (auto def : ref.defs()) {
       switch (*def->fat().getType()) {
       case *HW_WIRE:
-      case *HW_POINTER: {
+      case *HW_PTR: {
         auto asDefUseObj = def->as<FatDynObjRef<InstrDefUse>>();
         assert(asDefUseObj->getNumDefs() == 1);
         recomputeAnalysesAtDef(asDefUseObj);
@@ -2745,7 +2744,7 @@ private:
             auto defI = asWire.getDefI();
             if (!TaggedIRef{defI}.get() && defI.getNumDefs() == 1)
               deleteMatchedInstr(defI);
-          } else if (auto asPtr = op->dyn_as<PointerRef>();
+          } else if (auto asPtr = op->dyn_as<HWPtrRef>();
                      asPtr && asPtr.hasSingleUse() && asPtr.hasSingleDef()) {
             auto defI = asPtr.getSingleDef()->instr();
             if (!TaggedIRef{defI}.get() && defI.getNumDefs() == 1)

@@ -139,7 +139,7 @@ public:
           error(instr, "undefined operand");
         }
 
-        if (op->fat().getType() == Any{HW_WIRE, HW_POINTER}) {
+        if (op->fat().getType() == Any{HW_WIRE, HW_PTR}) {
           if (op->as<FatDynObjRef<InstrDefUse>>()->getNumDefs() > 1)
             error(instr, "multi-def operand");
           if (op->as<FatDynObjRef<InstrDefUse>>()->getNumDefs() == 0)

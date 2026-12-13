@@ -358,8 +358,8 @@ public:
       DYNO_EXPECT(lexer->popExpect(DynoLexer::op_rbrclose));
       return ref;
     }
-    case *HW_POINTER: {
-      return ctx->getStore<Pointer>().create();
+    case *HW_PTR: {
+      return ctx->getStore<HWPtr>().create();
     }
     case *HW_STDCELL_INFO: {
       auto asInfo = ctx->getStore<StdCellInfo>().create();

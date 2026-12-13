@@ -42,7 +42,7 @@ private:
       return;
     for (auto instr : HierBlockRange{sub}) {
       for (auto use : instr.others()) {
-        if (use->fat().getType() != Any{HW_WIRE, HW_POINTER})
+        if (use->fat().getType() != Any{HW_WIRE, HW_PTR})
           continue;
         HWInstrRef instr =
             use->as<FatDynObjRef<InstrDefUse>>()->getSingleDef()->instr();
@@ -134,7 +134,7 @@ private:
   }
 
   void handleUse(OperandRef use, SmallVecImpl<OperandRef> &uses) {
-    if (use->fat().getType() == Any{HW_WIRE, HW_POINTER}) {
+    if (use->fat().getType() == Any{HW_WIRE, HW_PTR}) {
       auto instr =
           use->as<FatDynObjRef<InstrDefUse>>()->getSingleDef()->instr();
       if (map[instr].at(MARK))
@@ -145,7 +145,7 @@ private:
   }
 
   void handleDef(OperandRef def, SmallVecImpl<OperandRef> &uses) {
-    if (def->fat().getType() == Any{HW_WIRE, HW_POINTER}) {
+    if (def->fat().getType() == Any{HW_WIRE, HW_PTR}) {
       for (auto use : def->as<FatDynObjRef<InstrDefUse>>()->uses()) {
         auto instr = use.instr();
         if (map[instr].at(MARK))

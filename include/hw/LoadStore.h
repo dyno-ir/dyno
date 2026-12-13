@@ -191,7 +191,7 @@ class GEPIRef : public OpcodeInstrRef<HWInstrRef, HW_GEP>,
 public:
   using OpcodeInstrRef::OpcodeInstrRef;
   unsigned addressGenBaseIndex() const { return 0; }
-  PointerRef ptr() { return def(0)->as<PointerRef>(); }
+  HWPtrRef ptr() { return def(0)->as<HWPtrRef>(); }
 
   Optional<uint32_t> getMaxOffset() {
     uint32_t endOffs = 0;
@@ -219,10 +219,8 @@ public:
       return std::make_pair(c.template as<ConstantRef>().getExactVal(),
                             self().getLen());
     }
-    auto gep = addrOp.template as<PointerRef>()
-                   .getDef()
-                   .instr()
-                   .template as<GEPIRef>();
+    auto gep =
+        addrOp.template as<HWPtrRef>().getDef().instr().template as<GEPIRef>();
     auto base = gep.getBase();
     auto maxOffset = gep.getMaxOffset();
     auto pessimisticMax = self().getMemoryLen() - base;
@@ -235,9 +233,9 @@ public:
 
   GEPIRef gep() {
     auto a = self().addr();
-    if (!a || !a.template is<PointerRef>())
+    if (!a || !a.template is<HWPtrRef>())
       return nullref;
-    return a.template as<PointerRef>().getDef().instr().template as<GEPIRef>();
+    return a.template as<HWPtrRef>().getDef().instr().template as<GEPIRef>();
   }
   using TermsT = decltype(std::declval<GEPIRef>().terms());
   auto terms() {
@@ -501,7 +499,7 @@ inline bool RegisterIRef::isDynAddressed() {
     }
     if (!addr)
       continue;
-    if (auto ptr = addr.dyn_as<PointerRef>()) {
+    if (auto ptr = addr.dyn_as<HWPtrRef>()) {
       assert(ptr.getSingleDef()->instr().as<GEPIRef>().getNumTerms() != 0 &&
              "expected canonicalized");
       return true;

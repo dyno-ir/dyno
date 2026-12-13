@@ -151,13 +151,13 @@ private:
   }
 
   struct BoundPort {
-    ObjRef<Pointer> addr = nullref;
+    ObjRef<HWPtr> addr = nullref;
     uint32_t idxOffs = 0; // only used for virtual wide ports
   };
   struct MemoryMapping {
     // metadata attached to model ports (small vec forrepeatCount duplicated
     // ports)
-    SmallDenseMap<ObjRef<Pointer>, SmallVec<BoundPort, 4>> boundPorts;
+    SmallDenseMap<ObjRef<HWPtr>, SmallVec<BoundPort, 4>> boundPorts;
 
     // metadata attached to model triggers (small vec for repeatCount duplicated
     // ports)
@@ -613,7 +613,7 @@ private:
               if (unadjBaseAddr < globOffs + numDisable &&
                   globOffs < unadjBaseAddr + unadjBaseLen) {
                 auto boundPortsIt = mapping.boundPorts.find(
-                    modSt.addr().template as<PointerRef>());
+                    modSt.addr().template as<HWPtrRef>());
                 if (boundPortsIt && repIdx < boundPortsIt.val().size())
                   boundPortsIt.val()[repIdx] = {};
                 if (modSt.trigger()) {
@@ -774,8 +774,8 @@ private:
           if (cov)
             continue;
 
-          auto modPtr = modSt.addr().template as<ObjRef<Pointer>>();
-          auto actPtr = actSt.addr().template as<ObjRef<Pointer>>();
+          auto modPtr = modSt.addr().template as<ObjRef<HWPtr>>();
+          auto actPtr = actSt.addr().template as<ObjRef<HWPtr>>();
 
           AutoRollback<ObjRef<Trigger>> triggerMapping;
           if (TriggerRef actTrig = actSt.trigger()) {
@@ -803,7 +803,7 @@ private:
                 auto idx = i - modStIdx * dim;
                 if (modExclMatrix[i]) {
                   auto store = modelStores[idx - modelLoads.size()];
-                  if (store.addr().as<ObjRef<Pointer>>() == modPtr)
+                  if (store.addr().as<ObjRef<HWPtr>>() == modPtr)
                     goto is_mut_excl_stores_addr;
                 }
               }
@@ -981,8 +981,7 @@ private:
         if (repIdx == mapping.repeatCount)
           continue;
         auto &binding =
-            mapping
-                .boundPorts[modLoad.addr().template as<PointerRef>()][repIdx];
+            mapping.boundPorts[modLoad.addr().template as<HWPtrRef>()][repIdx];
 
         // find port
         if (modLoad.en()) {

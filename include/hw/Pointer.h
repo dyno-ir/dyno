@@ -6,24 +6,23 @@
 #include "dyno/RefUnion.h"
 #include "hw/IDs.h"
 namespace dyno {
-class Pointer {
+class HWPtr {
 public:
   InstrDefUse defUse;
 
-  Pointer(DynObjRef) {}
-  Pointer(DynObjRef, FatObjRef<Pointer>) {}
+  HWPtr(DynObjRef) {}
+  HWPtr(DynObjRef, FatObjRef<HWPtr>) {}
 };
-class PointerRef : public FatObjRef<Pointer>,
-                   public InstrDefUseMixin<PointerRef> {
+class HWPtrRef : public FatObjRef<HWPtr>, public InstrDefUseMixin<HWPtrRef> {
   using FatObjRef::FatObjRef;
-  PointerRef(FatObjRef ref) : FatObjRef(ref) {}
+  HWPtrRef(FatObjRef ref) : FatObjRef(ref) {}
 };
 
-template <> struct ObjTraits<Pointer> {
-  using FatRefT = PointerRef;
-  static constexpr DialectType ty{HW_POINTER};
+template <> struct ObjTraits<HWPtr> {
+  using FatRefT = HWPtrRef;
+  static constexpr DialectType ty{HW_PTR};
 };
 
-using HWAddress = FatRefUnion<PointerRef, ConstantRef>;
+using HWAddress = FatRefUnion<HWPtrRef, ConstantRef>;
 
 }; // namespace dyno

@@ -947,7 +947,7 @@ r5 = r4.begin();
 r6 = r4.end();
 r7 = std::next(r5);
 r8 = std::next(r7);
-if ((*r8)->as<FatDynObjRef<>>().getType() != HW_POINTER) goto fail_21;
+if ((*r8)->as<FatDynObjRef<>>().getType() != HW_PTR) goto fail_21;
 r9 = getDefInstr(r8);
 if (!r9.isOpc(HW_GEP)) goto fail_21;
 if (r9.getNumOperands() < 2) goto fail_21;
@@ -965,7 +965,7 @@ r15 = std::next(r8);
 if ((*r8)->fat() != (*r10)->fat()) goto fail_21;
 r16 = std::next(r3);
 if ((*r3)->fat() != (*r5)->fat()) goto fail_21;
-if ((*r16)->as<FatDynObjRef<>>().getType() != HW_POINTER) goto fail_21;
+if ((*r16)->as<FatDynObjRef<>>().getType() != HW_PTR) goto fail_21;
 r17 = getDefInstr(r16);
 if (!r17.isOpc(HW_GEP)) goto fail_21;
 if (r17.getNumOperands() < 2) goto fail_21;
@@ -985,7 +985,7 @@ if ((*r16)->fat() != (*r18)->fat()) goto fail_21;
   if (!(*RefRange{r5, r7}.begin())->as<WireRef>().hasSingleUse())
     goto fail_21;
 
-  FatDynObjRef<> pointer = ctx.getStore<Pointer>().create(); RefRange{r27, r28} = pointer;
+  FatDynObjRef<> pointer = ctx.getStore<HWPtr>().create(); RefRange{r27, r28} = pointer;
 
   FatDynObjRef<> sum = cbuild.val((*Range{r12, r13}.begin())->as<ConstantRef>()).add((*Range{r20, r21}.begin())->as<ConstantRef>()).get();
   RefRange{r29, r30} = sum;
@@ -1464,7 +1464,7 @@ r10 = r8.end();
 r11 = std::next(r9);
 r12 = std::next(r11);
 
-  if (!(*Range{r12, std::next(r12)}.begin())->is<PointerRef>())
+  if (!(*Range{r12, std::next(r12)}.begin())->is<HWPtrRef>())
     goto fail_32;
   FatDynObjRef<> c = ConstantRef::fromU32(*(*Range{r11, r12}.begin())->as<HWValue>().getNumBits() - 1);
   if ((*Range{r12, std::next(r12)}.begin())->as<FatDynObjRef<>>() != c)
@@ -2800,7 +2800,7 @@ r15 = std::next(r14);
 r16 = std::next(r9);
 if ((*r9)->fat() != (*r11)->fat()) goto cont_63_0;
 r17 = std::next(r16);
-if ((*r17)->as<FatDynObjRef<>>().getType() != HW_POINTER) goto cont_63_0;
+if ((*r17)->as<FatDynObjRef<>>().getType() != HW_PTR) goto cont_63_0;
 r18 = getDefInstr(r17);
 if (!r18.isOpc(HW_GEP)) goto cont_63_0;
 if (r18.getNumOperands() < 2) goto cont_63_0;
@@ -2853,7 +2853,7 @@ if (r31 != r2) goto fail_63;
   FatDynObjRef<> newWire2 = ctx.getStore<Wire>().create(offsVal + shortSize);
   RefRange{r34, r35} = newWire2;
 
-  FatDynObjRef<> pointer = ctx.getStore<Pointer>().create(); RefRange{r38, r39} = pointer;
+  FatDynObjRef<> pointer = ctx.getStore<HWPtr>().create(); RefRange{r38, r39} = pointer;
 
   FatDynObjRef<> sum = cbuild.val((*Range{r14, r15}.begin())->as<ConstantRef>()).add((*Range{r21, r22}.begin())->as<ConstantRef>()).get();
   RefRange{r40, r41} = sum;
@@ -2966,7 +2966,7 @@ if ((*r18)->fat() != (*r7)->fat()) goto fail_64;
 r20 = std::next(r14);
 if ((*r14)->fat() != (*r16)->fat()) goto fail_64;
 r21 = std::next(r20);
-if ((*r21)->as<FatDynObjRef<>>().getType() != HW_POINTER) goto fail_64;
+if ((*r21)->as<FatDynObjRef<>>().getType() != HW_PTR) goto fail_64;
 r22 = getDefInstr(r21);
 if (!r22.isOpc(HW_GEP)) goto fail_64;
 if (r22.getNumOperands() < 2) goto fail_64;
@@ -2998,7 +2998,7 @@ if (r30 != r2) goto fail_64;
   FatDynObjRef<> newWire2 = ctx.getStore<Wire>().create(offsVal + highSize);
   RefRange{r33, r34} = newWire2;
 
-  FatDynObjRef<> pointer = ctx.getStore<Pointer>().create(); RefRange{r37, r38} = pointer;
+  FatDynObjRef<> pointer = ctx.getStore<HWPtr>().create(); RefRange{r37, r38} = pointer;
 auto r35 = build.buildInstrRaw(OP_TRUNC, (r32-r31)+(r8-r7));
 copyOperands(r35, r31, r32);
 r35.other();

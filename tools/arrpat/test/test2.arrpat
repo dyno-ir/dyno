@@ -20,7 +20,7 @@ macro wire_like $other -> $rv [{
   FatDynObjRef<> w = ctx.getStore<Wire>().create((*$other.begin())->as<HWValue>().getNumBits()); $rv = w;
 }]
 macro make_pointer $other -> $rv [{
-  FatDynObjRef<> pointer = ctx.getStore<Pointer>().create(); $rv = pointer;
+  FatDynObjRef<> pointer = ctx.getStore<HWPtr>().create(); $rv = pointer;
 }]
 macro wire_like2 $other -> $rv [{
   FatDynObjRef<> w2 = ctx.getStore<Wire>().create((*$other.begin())->as<HWValue>().getNumBits()); $rv = w2;
@@ -244,9 +244,9 @@ replace {
 
 match {
   HW_GEP $ptrA, $addrA, $termsA...
-  HW_SPLICE $temp, $in, $ptrA:HW_POINTER
+  HW_SPLICE $temp, $in, $ptrA:HW_PTR
   HW_GEP $ptrB, $addrB, $termsB...
-  HW_SPLICE $out, $temp:HW_WIRE, $ptrB:HW_POINTER
+  HW_SPLICE $out, $temp:HW_WIRE, $ptrB:HW_PTR
 }
 with [{
   if (!(*$temp.begin())->as<WireRef>().hasSingleUse())
@@ -278,7 +278,7 @@ macro chk_const_diff_lens $self, $lhs, $rhs [{
     goto $fail;
 }]
 macro chk_const_len_of_minus1 $self, $obj [{
-  if (!(*$self.begin())->is<PointerRef>())
+  if (!(*$self.begin())->is<HWPtrRef>())
     goto $fail;
   FatDynObjRef<> c = ConstantRef::fromU32(*(*$obj.begin())->as<HWValue>().getNumBits() - 1);
   if ((*$self.begin())->as<FatDynObjRef<>>() != c)
@@ -816,7 +816,7 @@ replace $out -> $zeroR
 match {
   HW_SPLICE $short, $in, $offs:CORE_CONSTANT
   HW_GEP $ptr, $base, $terms...
-  HW_INSERT $inserted, $short:HW_WIRE, $insval, $ptr:HW_POINTER
+  HW_INSERT $inserted, $short:HW_WIRE, $insval, $ptr:HW_PTR
   OP_TRUNC $low, $in
   HW_CONCAT $out, $pre..., $inserted:HW_WIRE, $low:chk_wire_constant($offs), $post...
 }
@@ -839,7 +839,7 @@ replace {
 match {
   OP_TRUNC $short, $in
   HW_GEP $ptr, $base, $terms...
-  HW_INSERT $inserted, $short:HW_WIRE, $insval, $ptr:HW_POINTER
+  HW_INSERT $inserted, $short:HW_WIRE, $insval, $ptr:HW_PTR
   HW_SPLICE $high, $in, $offs:CORE_CONSTANT
   HW_CONCAT $out, /*$pre..., */$high:HW_WIRE, $inserted:chk_wire_constant($offs), $post...
 }

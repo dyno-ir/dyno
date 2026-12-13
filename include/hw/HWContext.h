@@ -37,7 +37,7 @@ public:
 
   Tuple<StoreType_t<Wire>, StoreType_t<Register>, StoreType_t<Process>,
         StoreType_t<Module>, StoreType_t<Trigger>, StoreType_t<StdCellInfo>,
-        StoreType_t<MemoryPort>, StoreType_t<Pointer>>
+        StoreType_t<MemoryPort>, StoreType_t<HWPtr>>
       stores;
 
   ValueNameInfo<Register> regNameInfo;

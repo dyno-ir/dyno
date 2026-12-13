@@ -19,7 +19,7 @@ public:
       for (auto use : obj->uses())
         for (auto def : use.instr().defs())
           // we only care about wire and pointer dataflow in HW dialect
-          if (def->fat().getType() == Any{HW_WIRE, HW_POINTER})
+          if (def->fat().getType() == Any{HW_WIRE, HW_PTR})
             stack.emplace_back(def->fat());
     };
 
@@ -37,7 +37,7 @@ public:
           continue;
 
         pushUsesOfDef(wire);
-      } else if (auto ptr = ref.dyn_as<PointerRef>()) {
+      } else if (auto ptr = ref.dyn_as<HWPtrRef>()) {
         // pointer is never cached itself but uses of it may be
         pushUsesOfDef(ptr);
       }

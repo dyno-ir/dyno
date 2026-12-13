@@ -122,7 +122,7 @@ private:
     if (auto asConst = addr.dyn_as<ConstantRef>()) {
       assert(asConst.isInline());
     } else {
-      auto asPtr = addr.as<PointerRef>();
+      auto asPtr = addr.as<HWPtrRef>();
       for (auto def : asPtr.defs()) {
         worklist.emplace_back(def.instr());
       }

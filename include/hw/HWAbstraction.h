@@ -1143,7 +1143,7 @@ public:
 
     MutInstr<FatDynObjRef<>> instr{ctx, HW_GEP,
                                    uint32_t(2U + 3 * terms.size())};
-    instr.emplace_back(ctx.getStore<Pointer>().create());
+    instr.emplace_back(ctx.getStore<HWPtr>().create());
     instr.defsDone();
 
     instr.emplace_back(ConstantRef::fromU32(base));
@@ -1169,7 +1169,7 @@ public:
     auto ref = instr.build();
     insertInstr(ref);
 
-    return ref.def().as<PointerRef>();
+    return ref.def().as<HWPtrRef>();
   }
 
   template <typename... Ts>
@@ -1841,8 +1841,8 @@ public:
       ctx.getStore<MemoryPort>().destroy(obj.as<MemoryPortRef>());
       break;
     }
-    case *HW_POINTER: {
-      ctx.getStore<Pointer>().destroy(obj.as<PointerRef>());
+    case *HW_PTR: {
+      ctx.getStore<HWPtr>().destroy(obj.as<HWPtrRef>());
       break;
     }
     case *OP_STRING: {

@@ -193,7 +193,7 @@ private:
       return 0;
     if (auto asConst = hwAddr.dyn_as<ConstantRef>())
       return asConst.getExactVal();
-    auto instr = hwAddr.as<PointerRef>().getSingleDef()->instr();
+    auto instr = hwAddr.as<HWPtrRef>().getSingleDef()->instr();
     auto op = *instr.other_begin();
     auto base = op.as<ConstantRef>();
     uint32_t addr = base.getExactVal();
