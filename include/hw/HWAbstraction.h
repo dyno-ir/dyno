@@ -1,8 +1,8 @@
 #pragma once
 #include "BitRange.h"
 #include "HWValue.h"
-#include "aig/LogicContext.h"
-#include "aig/LogicGraph.h"
+#include "logic/LogicContext.h"
+#include "logic/LogicGraph.h"
 #include "dyno/CFG.h"
 #include "dyno/Constant.h"
 #include "dyno/Context.h"

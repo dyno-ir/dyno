@@ -1,6 +1,6 @@
 #pragma once
 
-#include "aig/PrintParse.h"
+#include "logic/PrintParse.h"
 #include "dyno/Context.h"
 #include "dyno/Parser.h"
 #include "hw/HWContext.h"

@@ -1,4 +1,4 @@
-#include "aig/LogicContext.h"
+#include "logic/LogicContext.h"
 #include "dyno/Context.h"
 #include "dyno/DialectInfo.h"
 #include "dyno/Lexer.h"

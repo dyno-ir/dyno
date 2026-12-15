@@ -1,5 +1,5 @@
-#include "aig/LogicContext.h"
-#include "aig/PrintParse.h"
+#include "logic/LogicContext.h"
+#include "logic/PrintParse.h"
 #include "dyno/BlockCompare.h"
 #include "dyno/Context.h"
 #include "dyno/DeepCopy.h"

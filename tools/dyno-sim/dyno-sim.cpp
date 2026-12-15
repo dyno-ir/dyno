@@ -10,7 +10,7 @@
 #include "hw/HWTypeIDs.h"
 #include "meta/MetaContext.h"
 #include "op/OpContext.h"
-#include "aig/LogicContext.h"
+#include "logic/LogicContext.h"
 #include "hw/HWPrinter.h"
 #include "hw/IDs.h"
 #include "hw/Register.h"

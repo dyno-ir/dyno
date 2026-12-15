@@ -1,6 +1,6 @@
 #pragma once
 
-#include "aig/LogicGraph.h"
+#include "logic/LogicGraph.h"
 #include "dyno/Context.h"
 #include "dyno/DialectInfo.h"
 #include "dyno/IDImpl.h"

@@ -1,6 +1,6 @@
 
 
-#include "aig/LogicContext.h"
+#include "logic/LogicContext.h"
 #include "hw/HWContext.h"
 #include "hw/HWParser.h"
 #include "hw/HWPrinter.h"

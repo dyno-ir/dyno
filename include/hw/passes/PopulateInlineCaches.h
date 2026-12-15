@@ -1,6 +1,6 @@
 #pragma once
-#include "aig/LogicContext.h"
-#include "aig/LogicGraph.h"
+#include "logic/LogicContext.h"
+#include "logic/LogicGraph.h"
 #include "dyno/Pass.h"
 #include "hw/HWContext.h"
 #include "hw/Module.h"

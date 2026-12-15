@@ -1,6 +1,6 @@
 #pragma once
 
-#include "aig/IDs.h"
+#include "logic/IDs.h"
 #include "dyno/Constant.h"
 #include "dyno/Context.h"
 #include "dyno/Instr.h"

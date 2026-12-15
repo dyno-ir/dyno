@@ -1,6 +1,6 @@
 #pragma once
 
-#include "aig/LogicGraph.h"
+#include "logic/LogicGraph.h"
 #include "support/Debug.h"
 #include "dyno/ObjMap.h"
 #include "support/TempBind.h"

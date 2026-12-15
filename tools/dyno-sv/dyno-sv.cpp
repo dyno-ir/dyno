@@ -1,6 +1,6 @@
 
 #include "ParseVerilogPass.h"
-#include "aig/LogicContext.h"
+#include "logic/LogicContext.h"
 #include "dyno/CFG.h"
 #include "dyno/Context.h"
 #include "dyno/DialectInfo.h"

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "aig/LogicGraph.h"
+#include "logic/LogicGraph.h"
 #include "support/ErrorRecovery.h"
 #include <format>
 #include <functional>

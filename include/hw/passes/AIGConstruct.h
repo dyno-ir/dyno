@@ -1,8 +1,8 @@
 #pragma once
 
-#include "aig/LogicContext.h"
-#include "aig/IDs.h"
-#include "aig/LogicGraph.h"
+#include "logic/LogicContext.h"
+#include "logic/IDs.h"
+#include "logic/LogicGraph.h"
 #include "dyno/Constant.h"
 #include "dyno/Context.h"
 #include "dyno/Instr.h"

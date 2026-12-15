@@ -8,7 +8,7 @@
 #include "hw/passes/ParseDyno.h"
 #include "meta/MetaContext.h"
 #include "op/OpContext.h"
-#include "aig/LogicContext.h"
+#include "logic/LogicContext.h"
 #include "type/TypeContext.h"
 #include <cstdio>
 

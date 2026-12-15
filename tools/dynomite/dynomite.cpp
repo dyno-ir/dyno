@@ -1,8 +1,8 @@
-#include "aig/AIGCut.h"
-#include "aig/AIGPrinter.h"
-#include "aig/passes/AIGBalance.h"
-#include "aig/passes/AIGSim.h"
-#include "aig/LogicGraph.h"
+#include "logic/AIGCut.h"
+#include "logic/AIGPrinter.h"
+#include "logic/passes/AIGBalance.h"
+#include "logic/passes/AIGSim.h"
+#include "logic/LogicGraph.h"
 #include <cassert>
 #include <fstream>
 
