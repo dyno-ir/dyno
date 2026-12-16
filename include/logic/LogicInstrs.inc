@@ -1,6 +1,6 @@
 // Header guards explicitly unwanted!
 #ifndef HEADER
-#define HEADER enum AIGOps {
+#define HEADER enum LogicOps {
 #endif
 
 #ifndef FOOTER
@@ -11,12 +11,11 @@
 #define ADD_OP(x) x
 #endif
 
-
 HEADER
 
-ADD_OP(GRAPH)
-ADD_OP(INPUT)
-ADD_OP(OUTPUT)
+ADD_OP(GRAPH_DEF)
+ADD_OP(GRAPH_INPUT)
+ADD_OP(GRAPH_OUTPUT)
 
 FOOTER
 

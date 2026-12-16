@@ -33,7 +33,7 @@ public:
     std::ofstream str{config.path};
     // todo: generic printer
     HWPrinter print{str};
-    print.printDef(obj);
+    print.printDefOrUse(obj, false);
     str << "\n";
   }
 

@@ -31,11 +31,32 @@ struct DialectInfo {
 
 struct TyInfo {
   std::string_view name;
-  // for access when enumerating types
-  bool isDefUse;
+  uint64_t flags = 0;
 
-  constexpr TyInfo(std::string_view name, bool isDefUse)
-      : name(name), isDefUse(isDefUse) {}
+#define FLAGS(x) x(isDefUse) x(printIntroduceUses) x(printDefUseAgnostic)
+private:
+  enum {
+#define ENUM_ELEM(nm) flag_##nm,
+    FLAGS(ENUM_ELEM)
+#undef ENUM_ELEM
+  };
+public:
+#define ACCESSOR(nm)                                                           \
+  constexpr auto nm() { return BitField<uint64_t, 1, flag_##nm>{flags}; }      \
+  constexpr auto nm() const {                                                  \
+    return BitField<const uint64_t, 1, flag_##nm>{flags};                      \
+  }
+  FLAGS(ACCESSOR)
+#undef ACCESSOR
+
+#define PARAM(nm) , bool nm = false
+  constexpr TyInfo(std::string_view name FLAGS(PARAM)) : name(name) {
+#undef PARAM
+#define INIT(nm) this->nm() = nm;
+    FLAGS(INIT)
+#undef INIT
+  }
+#undef FLAGS
 };
 
 struct OpcodeFlagsConfig {

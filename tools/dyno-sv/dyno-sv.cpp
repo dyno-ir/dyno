@@ -1,6 +1,6 @@
 
 #include "ParseVerilogPass.h"
-#include "aig/AIGContext.h"
+#include "logic/LogicContext.h"
 #include "dyno/CFG.h"
 #include "dyno/Context.h"
 #include "dyno/DialectInfo.h"
@@ -91,7 +91,7 @@ CmdLineArg<bool> argPrintAfterAll{std::nullopt, "print-after-all",
                                   "Print IR after all passes.", false};
 
 using ScriptParser = Parser<CoreDialectParser, MetaDialectParser,
-                            OpDialectParser, HWDialectParser, AIGDialectParser>;
+                            OpDialectParser, HWDialectParser, LogicDialectParser>;
 void runScript(Context &ctx, ArrayRef<StringRef> fileNames) {
   ScriptParser parser{ctx};
   auto flowBlock = ctx.getCFG().blocks.create(ctx.getCFG());
@@ -138,11 +138,11 @@ void script(Context &ctx) { runScript(ctx, *argScriptFileName); }
 
 using TestParser = Parser<CoreDialectParser, MetaDialectParser,
                           TypeDialectParser, OpDialectParser, HWDialectParser,
-                          AIGDialectParser, TestDialectParser>;
+                          LogicDialectParser, TestDialectParser>;
 class TestPrinter
     : public ContextPrinterWrapper<CoreDialectPrinter, MetaDialectPrinter,
                                    TypeDialectPrinter, OpDialectPrinter,
-                                   HWDialectPrinter, AIGDialectPrinter,
+                                   HWDialectPrinter, LogicDialectPrinter,
                                    TestDialectPrinter> {
 public:
   TestPrinter(Context &ctx, std::ostream &os) : ContextPrinterWrapper(ctx, os) {
@@ -227,7 +227,7 @@ int main(int argc, char **argv) {
   ctx.add<HWDialectContext>();
   ctx.add<CoreDialectContext>();
   ctx.add<OpDialectContext>();
-  ctx.add<AIGDialectContext>();
+  ctx.add<LogicDialectContext>();
   ctx.add<TypeDialectContext>();
 
   ctx.getCtx<TypeDialectContext>().baseTypeNames.registerDialect(

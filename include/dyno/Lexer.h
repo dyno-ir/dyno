@@ -260,7 +260,7 @@ inline void SymbolResolver<T>::registerTypes(DynoLexer &lexer, TyID dialectID) {
   auto dialectIdx = dialectID.num;
   auto types = lexer.infos.typeInfoArr[dialectIdx];
   for (auto [typeIdx, type] : Range{types}.enumerate()) {
-    TyID tyId{TyID::num_t(typeIdx | (type.isDefUse ? TY_DEF_USE_START : 0))};
+    TyID tyId{TyID::num_t(typeIdx | (type.isDefUse() ? TY_DEF_USE_START : 0))};
 
     auto identIdx = lexer.GetIdentIdx(type.name);
     auto &entry = lut.find(identIdx);

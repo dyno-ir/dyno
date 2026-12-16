@@ -51,7 +51,7 @@ public:
         CallableRef{this, BindMethod<&HWDialectPrinter::getObjectName>::fv});
   }
 
-  bool printHWType(FatDynObjRef<> ref, bool def) {
+  bool printHWType(FatDynObjRef<> ref, bool didIntroduce) {
     auto &str = base->str;
 
     switch (ref.getTyID()) {
@@ -124,7 +124,7 @@ public:
             base->indentPrint.printNewLineIndent();
           else
             str << " ";
-          base->printRefOrUse(type, true);
+          base->printRefOrUse(type);
           base->indentPrint.removeIndent();
         } else {
           str << " ";

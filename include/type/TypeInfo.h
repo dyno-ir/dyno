@@ -329,7 +329,7 @@ public:
     return ref;
   }
 
-  uint32_t numIDs() { return store.size(); }
+  uint32_t numIDs() { return store.numIDs(); }
 
   FatRefT resolve(ObjRef<T> ref) { return store.resolve(ref); }
 
@@ -389,7 +389,7 @@ public:
   auto end() { return objs().end(); }
 
   // do not use this directly if possible, sparse
-  ObjID::num_t numIDs() { return base.size() << Shift; }
+  ObjID::num_t numIDs() { return base.numIDs() << Shift; }
 
   void reset() { base.reset(); }
 };

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "aig/AIG.h"
-#include "aig/IDs.h"
+#include "logic/IDs.h"
+#include "logic/LogicGraph.h"
 #include "dyno/Constant.h"
 #include "dyno/Context.h"
 #include "dyno/HierBlockIterator.h"
@@ -393,30 +393,30 @@ private:
       break;
     }
 
-    case *AIG_OUTPUT: {
+    case *LOGIC_GRAPH_OUTPUT: {
       if (instrMap[instr])
         break;
-      auto aigInstr =
-          instr.other(0)->as<AIGObjRef>()->defUse.getSingleDef()->instr();
-      if (!instrMap[aigInstr])
-        pushInstr(aigInstr);
+      auto graph = instr.as<LogicGraphOutputIRef>().graph();
+      auto graphInstr = graph->defUse.getSingleDef()->instr();
+      if (!instrMap[graphInstr])
+        pushInstr(graphInstr);
       break;
     }
 
-    case *AIG_INPUT: {
+    case *LOGIC_GRAPH_INPUT: {
       if (instrMap[instr])
         break;
-      visitHWValue(instr.other(0)->as<HWValue>());
+      visitHWValue(instr.as<LogicGraphInputIRef>().val());
       break;
     }
 
-    case *AIG_GRAPH: {
+    case *LOGIC_GRAPH_DEF: {
       if (instrMap[instr])
         break;
-      auto asAIGObj = instr.def(0)->as<AIGObjRef>();
+      auto graph = instr.def(0)->as<LogicGraphRef>();
       // AIG depends on all its inputs
-      for (auto use : asAIGObj->defUse.uses())
-        if (use.instr().isOpc(AIG_INPUT))
+      for (auto use : graph->defUse.uses())
+        if (use.instr().isOpc(LOGIC_GRAPH_INPUT))
           pushInstr(use.instr());
       break;
     }
@@ -568,7 +568,7 @@ private:
         ctx.getCtx<CoreDialectContext>().cfg[instr].erase();
       for (auto def : instr.defs()) {
         // destroy if no special handling, else just unlink
-        if (def->fat().getType() != Any{HW_WIRE, CORE_BLOCK})
+        if (def->fat().getType() != Any{HW_WIRE, CORE_BLOCK, LOGIC_BIT})
           destroyList.emplace_back(def->fat());
         else // unlink
           def.destroy();

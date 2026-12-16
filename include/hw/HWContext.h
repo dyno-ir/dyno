@@ -1,5 +1,4 @@
 #pragma once
-#include "aig/AIG.h"
 #include "dyno/Constant.h"
 #include "dyno/Context.h"
 #include "dyno/DebugInfo.h"
@@ -101,7 +100,6 @@ class HWContext {
   NewDeleteObjStore<Trigger> triggers;
   CFG cfg;
   NewDeleteObjStore<Instr> instrs;
-  NewDeleteObjStore<AIGObj> aigObjs;
   NewDeleteObjStore<StdCellInfo> stdCellInfos;
   NewDeleteObjStore<MapObj> mapObjs;
 
@@ -115,7 +113,6 @@ public:
   auto &getInstrs() { return instrs; }
   auto &getCFG() { return cfg; }
   auto &getTriggers() { return triggers; }
-  auto &getAIGs() { return aigObjs; }
   auto &getStdCellInfos() { return stdCellInfos; }
   auto &getMaps() { return mapObjs; }
   SourceLocInfo<Instr> sourceLocInfo;

@@ -15,7 +15,7 @@ __attribute__((used)) void dumpInstr(DSLInstrRef instr, Context &ctx) {
 __attribute__((used)) void dumpObj(FatDynObjRef<> obj, Context &ctx) {
   if (auto instr = obj.dyn_as<InstrRef>())
     return dumpInstr(DSLInstrRef(instr), ctx);
-  DSLPrinter(ctx, dbgs()).printDef(obj);
+  DSLPrinter(ctx, dbgs()).printDefOrUse(obj, false);
   if (!obj.isCustom())
     dbgs() << '[' << obj.getObjID() << ']';
 }

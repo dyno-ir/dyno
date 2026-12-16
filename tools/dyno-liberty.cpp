@@ -1,6 +1,6 @@
 
 
-#include "aig/AIGContext.h"
+#include "logic/LogicContext.h"
 #include "hw/HWContext.h"
 #include "hw/HWParser.h"
 #include "hw/HWPrinter.h"
@@ -47,7 +47,7 @@ int main(int argc, char **argv) {
   CoreDialectContext coreContext;
   MetaDialectContext metaContext;
   OpDialectContext opContext;
-  AIGDialectContext aigContext;
+  LogicDialectContext aigContext;
   ctx.registerDialect(coreContext);
   ctx.registerDialect(hwContext);
   ctx.registerDialect(opContext);

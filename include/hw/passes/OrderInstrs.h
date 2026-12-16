@@ -104,7 +104,7 @@ private:
     for (auto def : ref.defs()) {
       if (!Operand::isDefUseOperand(def->fat()))
         continue;
-      for (auto use : def->fat().as<FatDynObjRef<InstrDefUse>>()->uses()) {
+      for (auto use : def.as<FatDynObjRef<InstrDefUse>>()->uses()) {
         auto parentBlockB = ctx.getCFG()[use.instr()].blockRef();
         if (!parentBlocks.empty() && parentBlockB == parentBlocks.back())
           continue;

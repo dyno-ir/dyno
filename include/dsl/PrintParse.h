@@ -16,7 +16,7 @@ public:
         CallableRef{this, BindMethod<&DSLDialectPrinter::printType>::fv});
   }
 
-  bool printType(FatDynObjRef<> ref, bool def) {
+  bool printType(FatDynObjRef<> ref, bool didIntroduce) {
     switch (ref.getTyID()) {
     case DSL_INT.type:
     case DSL_UINT.type:
@@ -24,7 +24,7 @@ public:
       base->str << "(" << ref.as<DSLIntRef>().getNumBits() << ")";
       return true;
     case DSL_TYVAR.type: {
-      if (!def && !base->isIntroduced(ref)) {
+      if (!didIntroduce && !base->isIntroduced(ref)) {
         auto [found, name] = base->introduceNameFor(ref);
         base->str << '%' << name.str() << ':';
       }
