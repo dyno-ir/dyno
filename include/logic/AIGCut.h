@@ -284,7 +284,7 @@ public:
       auto &inCut = cuts[in].emplace_back(in);
       inCut.truth = TruthTable::identity(0);
     }
-    for (auto instr : aig.instrs()) {
+    for (auto instr : aig.block()) {
       computeCuts(instr.def().as<LogicBitRef>());
     }
   }

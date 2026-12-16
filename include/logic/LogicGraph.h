@@ -144,15 +144,17 @@ public:
   OpDialectContext op;
   LogicGraphContext logic;
   Context ctx;
+  BlockRef blockRef;
   Vec<LogicIO> inputs;
   Vec<LogicIO> outputs;
-  LogicBitRef zero{nullref};
+  LogicBitRef zero;
   RemapObjMap<ObjMapVec<LogicBit, unsigned>, LogicBitRef::ID_SHIFT> useCounts;
 
   LogicGraph(SymbolStore *symbols = nullptr) : core(symbols) {
     ctx.registerDialect(core);
     ctx.registerDialect(op);
     ctx.registerDialect(logic);
+    blockRef = core.createBlock();
     zero = createBit();
     assert(zero.idx() == 0);
     assert(getOne().idx() == 0 && getOne().invert());
@@ -164,6 +166,7 @@ public:
     ctx.registerDialect(logic);
 
     auto &o = const_cast<LogicGraph &>(other);
+    blockRef = core.createBlock();
     zero = createBit();
     assert(zero.idx() == 0);
 
@@ -182,15 +185,16 @@ public:
       return old.invert() ? bit.inverted() : bit;
     };
 
-    for (auto oldInstr : o.instrs()) {
-      auto newInstr = instrs().create(oldInstr.getNumOperands(),
-                                      oldInstr.getDialectOpcode());
+    for (auto oldInstr : o.block()) {
+      auto newInstr = ctx.getStore<Instr>().create(oldInstr.getNumOperands(),
+                                                   oldInstr.getDialectOpcode());
       InstrBuilder ib{newInstr};
       for (auto oldDef : oldInstr.defs())
         ib.addRef(mapRef(oldDef.as<LogicBitRef>()));
       ib.other();
       for (auto oldOp : oldInstr.others())
         ib.addRef(mapRef(oldOp.as<LogicBitRef>()));
+      blockRef.append(newInstr);
     }
 
     for (auto oldIn : o.inputs)
@@ -203,6 +207,7 @@ public:
   LogicGraph &operator=(const LogicGraph &) = delete;
 
   InstrStore &instrs() { return ctx.getStore<Instr>(); }
+  BlockRef block() { return blockRef; }
   LogicBitStore &bits() {
     return ctx.getCtx<LogicGraphContext>().getStore<LogicBit>();
   }
@@ -229,6 +234,7 @@ public:
     ib.addRef(bit);
     ib.other();
     ib.addRefs(Range{operands});
+    blockRef.append(instr);
     for (auto op : operands)
       ++useCounts[op.nonInverted()];
     return bit;
@@ -249,7 +255,7 @@ public:
   }
 
   auto gates() {
-    return Range{instrs()}
+    return Range{block()}
         .filter([](InstrRef instr) { return instr.isOpc(OP_AND); })
         .transform([](size_t, InstrRef instr) {
           return instr.def(0).as<LogicBitRef>();
@@ -319,7 +325,7 @@ public:
   void rebuildUseCounts() {
     useCounts.clear();
     useCounts.resize(bits().numIDs() >> LogicBitRef::ID_SHIFT);
-    for (auto instr : instrs())
+    for (auto instr : block())
       for (auto op : instr.others())
         ++useCounts[op.as<LogicBitRef>().nonInverted()];
     for (auto io : outputs)
@@ -331,7 +337,7 @@ public:
     inputs.clear();
     outputs.clear();
     useCounts.clear();
-    zero = nullref;
+    blockRef = core.createBlock();
     zero = createBit();
     assert(zero.idx() == 0);
   }
@@ -354,8 +360,6 @@ public:
   using FatObjRef<LogicGraphObj>::FatObjRef;
   LogicGraphRef(FatObjRef<LogicGraphObj> ref) : FatObjRef<LogicGraphObj>(ref) {}
   LogicGraphRef(nullref_t) : FatObjRef<LogicGraphObj>(nullref) {}
-
-  void append(InstrRef) {}
 
   void rebuildInputs();
   void rebuildOutputs();

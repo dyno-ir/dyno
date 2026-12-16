@@ -76,7 +76,7 @@ public:
       os << " o" << i;
     os << "\n";
 
-    for (auto instr : graph.instrs()) {
+    for (auto instr : graph.block()) {
       auto node = instr.def(0).as<LogicBitRef>();
       printAnd(node, instr.other(0).as<LogicBitRef>(),
                instr.other(1).as<LogicBitRef>());

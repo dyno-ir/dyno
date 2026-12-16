@@ -28,7 +28,7 @@ public:
     os << "digraph logic {\n";
     os << "rankdir=LR\n";
     os << "node [shape=box]\n";
-    for (auto instr : aig.instrs()) {
+    for (auto instr : aig.block()) {
       if (!instr.isOpc(OP_AND))
         report_fatal_error("unsupported logic graph opcode");
       auto node = instr.def(0).as<LogicBitRef>();
@@ -41,7 +41,7 @@ public:
       os << "\n";
     }
     os << "node [shape=doublecircle]\n";
-    for (auto instr : aig.instrs()) {
+    for (auto instr : aig.block()) {
       if (!instr.isOpc(OP_AND))
         report_fatal_error("unsupported logic graph opcode");
       auto node = instr.def(0).as<LogicBitRef>();

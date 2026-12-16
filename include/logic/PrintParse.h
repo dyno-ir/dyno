@@ -46,25 +46,17 @@ public:
     switch (ref.getTyID()) {
     case LOGIC_GRAPH.type: {
       auto graphRef = ref.as<LogicGraphRef>();
-      base->str << "logic.graph";
-      for (auto bit : graphRef->graph.bits())
+      auto &graph = graphRef->graph;
+      base->str << "logic.graph ";
+      for (auto bit : graph.bits())
         if (bit.hasSingleDef())
           base->introduceNameFor(bit);
-      base->str << " {\n";
-      base->indentPrint.addIndent();
       ContextPrinterWrapper<CoreDialectPrinter, OpDialectPrinter,
                             LogicDialectPrinter>
-          graphPrinter{graphRef->graph.ctx, base->str};
+          graphPrinter{graph.ctx, base->str};
       graphPrinter.setDefaultDialects({DIALECT_CORE, DIALECT_OP, DIALECT_HW});
       graphPrinter.indentPrint.indent = base->indentPrint.indent;
-      for (auto instr : graphRef->graph.instrs()) {
-        graphPrinter.indentPrint.printIndent();
-        graphPrinter.printInstr(instr);
-      }
-      base->indentPrint.removeIndent();
-      base->indentPrint.printIndent();
-      base->str << "}";
-
+      graphPrinter.printBlock(graph.block());
       break;
     }
     case LOGIC_BIT.type: {
@@ -119,7 +111,9 @@ public:
         graphParser.forwardDef = base->forwardDef;
         graphParser.lexer.set(&*base->lexer);
         uint32_t openType = base->lexer->Peek().type;
-        if (auto res = graphParser.parseBlockContents(graphRef, openType); !res)
+        if (auto res = graphParser.parseBlockContents(
+                graphRef->graph.block(), openType);
+            !res)
           return std::move(res.error());
         for (auto [idx, ref] : graphParser.identMap.entries()) {
           base->identMap.insertOrAssign(idx, std::move(ref));
