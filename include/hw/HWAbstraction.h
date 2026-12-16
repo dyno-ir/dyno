@@ -1,8 +1,7 @@
 #pragma once
 #include "BitRange.h"
 #include "HWValue.h"
-#include "logic/LogicContext.h"
-#include "logic/LogicGraph.h"
+#include "logic/IDs.h"
 #include "dyno/CFG.h"
 #include "dyno/Constant.h"
 #include "dyno/Context.h"
@@ -1850,7 +1849,7 @@ public:
       break;
     }
     case *LOGIC_GRAPH: {
-      ctx.getStore<LogicGraphObj>().destroy(obj.as<LogicGraphRef>());
+      ctx.destroy(obj);
       break;
     }
     case *LOGIC_BIT:
