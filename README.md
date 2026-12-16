@@ -19,5 +19,5 @@ We currently only test with `clang` + `libc++`, errors might occur with other to
 Dyno-SV is a Dyno-IR based SystemVerilog synthesis tool. [Try it in Dyno Explorer here!](https://dyno-ir.github.io/dyno-explorer/) For a synthesis pipeline walkthrough by example see [here](docs/Dyno-SV_Example_Compilation.md).
 
 ## Publications
-ORConf25: [Dyno-SV: An IR-Driven Open Source RTL Synthesis Tool](https://www.youtube.com/watch?v=H-sggJKpQWE)
-ORConf26: [Dyno-SV Open Synthesis Tool: One Year Later](https://youtu.be/Rh3tgvVylhc)
+- ORConf25: [Dyno-SV: An IR-Driven Open Source RTL Synthesis Tool](https://www.youtube.com/watch?v=H-sggJKpQWE)
+- ORConf26: [Dyno-SV Open Synthesis Tool: One Year Later](https://youtu.be/Rh3tgvVylhc)
