@@ -20,3 +20,4 @@ Dyno-SV is a Dyno-IR based SystemVerilog synthesis tool. [Try it in Dyno Explore
 
 ## Publications
 ORConf25: [Dyno-SV: An IR-Driven Open Source RTL Synthesis Tool](https://www.youtube.com/watch?v=H-sggJKpQWE)
+ORConf26: [Dyno-SV Open Synthesis Tool: One Year Later](https://youtu.be/Rh3tgvVylhc)
