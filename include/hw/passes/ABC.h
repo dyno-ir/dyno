@@ -1,7 +1,4 @@
 #pragma once
-#include "logic/IDs.h"
-#include "logic/LogicContext.h"
-#include "logic/LogicGraph.h"
 #include "dyno/Constant.h"
 #include "dyno/Context.h"
 #include "dyno/Obj.h"
@@ -11,6 +8,9 @@
 #include "hw/HWInstr.h"
 #include "hw/IDs.h"
 #include "hw/LUT.h"
+#include "logic/IDs.h"
+#include "logic/LogicContext.h"
+#include "logic/LogicGraph.h"
 #include "support/Debug.h"
 #include "support/DynBitSet.h"
 #include "support/ErrorRecovery.h"
@@ -179,8 +179,10 @@ public:
       }
 
       if (line.starts_with(".gate")) {
-        auto aigInstr = graphObj->defUse.getSingleDef()->instr();
-        build.setInsertPoint(HWInstrRef{aigInstr}.parentBlock(ctx).end());
+        build.setInsertPoint(
+            HWInstrRef{graphObj->graph.outputs.front().operand.instr()}
+                .parentBlock(ctx)
+                .end());
 
         SmallVec<WireRef, 4> defs;
         SmallVec<WireRef, 8> uses;
