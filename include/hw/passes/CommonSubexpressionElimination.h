@@ -141,14 +141,6 @@ public:
       cur = HWInstrRef{defI};
     }
     return ctx.opcodeInfosIF[instr].flags.noCSE() ||
-           instr.isOpc(
-               HW_STORE, HW_STORE_DEFER, HW_ASSERT_DEFER, OP_ASSERT,
-               HW_PRINT_DEFER, HW_PRINT, OP_IF, OP_WHILE, OP_DO_WHILE, OP_FOR,
-               OP_CALL, OP_SWITCH, OP_YIELD, OP_UNYIELD, OP_CASE,
-               OP_CASE_DEFAULT, HW_CASE_Z, HW_CASE_X, HW_COMB_PROCESS_DEF,
-               HW_INIT_PROCESS_DEF, HW_FINAL_PROCESS_DEF, HW_SEQ_PROCESS_DEF,
-               HW_LATCH_PROCESS_DEF, HW_NETLIST_PROCESS_DEF, LOGIC_GRAPH_DEF,
-               LOGIC_GRAPH_OUTPUT, LOGIC_GRAPH_INPUT) ||
            (keepLoadStoreOrder && instr.isOpc(HW_LOAD));
   }
 
@@ -202,7 +194,7 @@ public:
       return nullref;
     auto other = ctx.resolve(it.val());
 
-    assert(parentProcOrNull(other) == parentProcOrNull(instr));
+    assert(parentProc(other) == parentProc(instr));
 
     if (keepNew) {
       it.val() = instr;

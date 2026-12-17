@@ -37,12 +37,13 @@ TYPES(CEXPR_EXPAND)
 
 
 #define HEADER enum class HWOpcID : uint16_t {
-#define ADD_OP(x) HW_##x,
+#define ADD_OP(x, ...) HW_##x,
 #include "HWInstrs.inc"
 
 #define HEADER
 #define FOOTER
-#define ADD_OP(x) constexpr HWOpcode HW_##x{uint16_t(HWOpcID::HW_##x)};
+#define ADD_OP(x, ...)                                                         \
+  constexpr HWOpcode HW_##x{uint16_t(HWOpcID::HW_##x)};
 #include "HWInstrs.inc"
 
 template <> struct DialectTraits<DIALECT_HW> {
@@ -56,7 +57,7 @@ template <> struct DialectTraits<DIALECT_HW> {
   constexpr static OpcodeInfo opcInfo[] = {
 #define HEADER
 #define FOOTER
-#define ADD_OP(x) {#x},
+#define ADD_OP(...) DYNO_OPCODE_INFO(__VA_ARGS__)
 #include "HWInstrs.inc"
   };
 };
