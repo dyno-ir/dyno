@@ -586,7 +586,7 @@ public:
         unsigned addedYieldVals = res.yieldVals[0].size();
         if (addedYieldVals == 0) {
           if (!asIf.hasFalseBlock())
-            build.destroyObj(falseBlock);
+            ctx.destroy(falseBlock);
           break;
         }
 
@@ -808,7 +808,7 @@ public:
     }
 
     for (auto obj : Range{destroyList}.reverse()) {
-      build.destroyObj(obj);
+      ctx.destroyInstr(obj.as<InstrRef>());
     }
   }
 

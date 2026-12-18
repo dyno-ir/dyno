@@ -1,7 +1,6 @@
 #pragma once
 #include "BitRange.h"
 #include "HWValue.h"
-#include "logic/IDs.h"
 #include "dyno/CFG.h"
 #include "dyno/Constant.h"
 #include "dyno/Context.h"
@@ -24,6 +23,7 @@
 #include "hw/SensList.h"
 #include "hw/StdCellInfo.h"
 #include "hw/Wire.h"
+#include "logic/IDs.h"
 #include "op/Function.h"
 #include "op/IDs.h"
 #include "op/OpContext.h"
@@ -1790,114 +1790,21 @@ public:
     return defW;
   }
 
-  void destroyObj(FatDynObjRef<> obj) {
-    if (obj == nullref)
-      return;
-
-    if (Operand::isDefUseOperand(obj)) {
-      reinterpret_cast<InstrDefUse *>(obj.getPtr())
-          ->replaceAllUsesWith(nullref);
-    }
-
-    switch (*obj.getType()) {
-    case *CORE_INSTR: {
-      destroyInstr(obj.as<InstrRef>());
-      break;
-    }
-    case *CORE_BLOCK: {
-      destroyBlock(obj.as<BlockRef>());
-      break;
-    }
-    case *OP_FUNC: {
-      ctx.getStore<Function>().destroy(obj.as<FunctionRef>());
-      break;
-    }
-    case *HW_REGISTER: {
-      ctx.getStore<Register>().destroy(obj.as<RegisterRef>());
-      break;
-    }
-    case *HW_WIRE: {
-      ctx.getStore<Wire>().destroy(obj.as<WireRef>());
-      break;
-    }
-    case *HW_PROCESS: {
-      ctx.getStore<Process>().destroy(obj.as<ProcessRef>());
-      break;
-    }
-    case *HW_TRIGGER: {
-      ctx.getStore<Trigger>().destroy(obj.as<TriggerRef>());
-      break;
-    }
-    case *HW_MODULE: {
-      ctx.getStore<Module>().destroy(obj.as<ModuleRef>());
-      break;
-    }
-    case *HW_STDCELL_INFO: {
-      ctx.getStore<StdCellInfo>().destroy(obj.as<StdCellInfoRef>());
-      break;
-    }
-    case *HW_MEM_PORT: {
-      ctx.getStore<MemoryPort>().destroy(obj.as<MemoryPortRef>());
-      break;
-    }
-    case *HW_PTR: {
-      ctx.getStore<HWPtr>().destroy(obj.as<HWPtrRef>());
-      break;
-    }
-    case *OP_STRING: {
-      ctx.getStore<StringObj>().destroy(obj.as<StringObjRef>());
-      break;
-    }
-    case *LOGIC_GRAPH: {
-      ctx.destroy(obj);
-      break;
-    }
-    case *LOGIC_BIT:
-      // todo: cleaner. per-type delete def bit? or just overwrite to noop in
-      // context and use context object destructor
-      break;
-    default:
-      dyno_unreachable("deleting unknown object");
-    }
-  }
   void destroyInstr(InstrRef instr) {
-    ctx.getStore<Instr>()._call_destroy_hooks(instr);
-
-    for (auto def : instr.defs()) {
-      auto obj = def->fat();
-      def.replace(FatDynObjRef{nullref});
-      destroyObj(obj);
-    }
-
+    InstrRef reinsert = nullref;
     if (ctx.getCFG().contains(instr)) {
       auto eraseIt = ctx.getCFG()[instr];
-      // some checks to keep iterator stable. maybe just make insert
-      // StableBlockIterator
       if (insert == eraseIt)
         insert = insert.succ();
       if (insert != BlockRef_iterator<true>::invalid() &&
           insert.blockRef() == eraseIt.blockRef() &&
           BlockRef_iterator<false>{insert} ==
-              insert.blockRef().end_unordered().pred()) {
-        auto instr = *insert;
-        eraseIt.erase();
-        insert = ctx.getCFG()[instr];
-      } else {
-        eraseIt.erase();
-      }
+              insert.blockRef().end_unordered().pred())
+        reinsert = *insert;
     }
-    instr.destroyOthers();
-    ctx.getStore<Instr>()._destroy_no_hook(instr);
-  }
-  void destroyBlock(BlockRef block) {
-    SmallVec<InstrRef, 16> toDestroy{block.size()};
-    for (auto [i, instr] : Range{block}.reverse().enumerate())
-      toDestroy[i] = instr;
-
-    for (auto instr : toDestroy)
-      destroyInstr(instr);
-
-    ctx.getCFG().blocks.destroy(block);
+    ctx.destroyInstr(instr);
+    if (reinsert)
+      insert = ctx.getCFG()[reinsert];
   }
 
   void setInsertPoint(BlockRef_iterator<true> it) { insert = it; }
