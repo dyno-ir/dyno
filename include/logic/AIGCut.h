@@ -1,8 +1,8 @@
 #pragma once
 
-#include "logic/LogicGraph.h"
 #include "dyno/ObjMap.h"
 #include "hw/HWPrinter.h"
+#include "logic/LogicGraph.h"
 #include "support/Debug.h"
 #include "support/TruthTable.h"
 #include <cassert>
@@ -117,7 +117,7 @@ private:
   bool mergeCut(AIGCut &out, const AIGCut &a, const AIGCut &b) {
     auto aI = a.leaves.begin(), aEnd = a.leaves.end();
     auto bI = b.leaves.begin(), bEnd = b.leaves.end();
-    while (aI != aEnd && bI != bEnd) {
+    while (aI != aEnd && bI != bEnd && out.size() < config.numMaxLeaves) {
       LogicBitRef aL = *aI;
       LogicBitRef bL = *bI;
       if (aL == bL) {
@@ -131,14 +131,13 @@ private:
         out.leaves.push_back(bL);
         ++bI;
       }
-      if (out.size() >= config.numMaxLeaves)
-        return false;
     }
     bool aHasRemain = aI != aEnd;
     bool bHasRemain = bI != bEnd;
+    if (aHasRemain && bHasRemain)
+      return false;
     if (!aHasRemain && !bHasRemain)
       return true;
-    assert(aHasRemain != bHasRemain);
     auto remainI = aHasRemain ? aI : bI;
     auto remainEnd = aHasRemain ? aEnd : bEnd;
     if (unsigned(remainEnd - remainI) + out.size() > config.numMaxLeaves)
@@ -273,6 +272,8 @@ private:
 
 public:
   AIGCutGenerator(LogicGraph &aig) : aig(aig) {}
+  AIGCutGenerator(LogicGraph &aig, const Config &config)
+      : aig(aig), config(config) {}
 
   void run() {
     assert(config.numMaxLeaves <= AIGCut::MaxCut);

@@ -114,6 +114,48 @@ template <typename T> constexpr T repeatBits(T x, unsigned xBits) {
   return x;
 }
 
+template <typename T> constexpr T bit_shift_swap(T x, T msk, unsigned shift) {
+  // XOR swap trick within the register
+  //          x = ...| b |...| a |...
+  //          t =  0 | 0 | 0 |b^a| 0
+  // x << shift =  0 |b^a| 0 | 0 | 0
+  //     return = ...| a |...| b | ...
+  assert(!((msk << shift) & msk));
+  T t = ((x >> shift) ^ x) & msk;
+  return x ^ t ^ (t << shift);
+}
+
+template <std::unsigned_integral T> class BitIO {
+  T &word;
+  unsigned pos = 0;
+  bool isReader;
+
+  constexpr BitIO(T &word, bool isReader) : word(word), isReader(isReader) {}
+
+public:
+  [[gnu::always_inline]] static constexpr BitIO reader(T &word) {
+    return BitIO(word, true);
+  }
+  [[gnu::always_inline]] static constexpr BitIO writer(T &word) {
+    word = 0;
+    return BitIO(word, false);
+  }
+
+  template <typename V>
+  [[gnu::always_inline]] constexpr void map(V &var, unsigned numBits) {
+    assert(pos + numBits <= bit_mask_sz<T>);
+    T mask = bit_mask_ones<T>(numBits);
+    unsigned fieldPos = pos;
+    pos += numBits;
+    if (isReader) {
+      var = V((word >> fieldPos) & mask);
+      return;
+    }
+    assert(!(T(var) & ~mask));
+    word |= T(var) << fieldPos;
+  }
+};
+
 constexpr uint16_t pack_bits(uint32_t x) {
   x &= 0x55555555;
 
