@@ -2,6 +2,7 @@
 #include "Interface.h"
 #include "Obj.h"
 #include "support/Bits.h"
+#include "support/MacroUtil.h"
 #include <cstdint>
 #include <string_view>
 
@@ -81,6 +82,10 @@ struct OpcodeInfo {
   constexpr OpcodeInfo(std::string_view name, OpcodeFlags flags)
       : name(name), flags(flags) {}
 };
+
+#define _DYNO_OPCODE_INFO_1(x) {#x},
+#define _DYNO_OPCODE_INFO_2(x, flags) {#x, {flags}},
+#define DYNO_OPCODE_INFO(...) DYNO_VA_MACRO(_DYNO_OPCODE_INFO, __VA_ARGS__)
 
 template <uint8_t> struct DialectTraits {
   constexpr static DialectInfo info = DialectInfo{"INVALID"};

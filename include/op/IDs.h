@@ -2,7 +2,6 @@
 #include "dyno/Obj.h"
 #include "dyno/Opcode.h"
 #include "dyno/Type.h"
-#include "support/MacroUtil.h"
 #include "support/Utility.h"
 #include <cstdint>
 #include <dyno/DialectInfo.h>
@@ -47,9 +46,7 @@ template <> struct DialectTraits<DIALECT_OP> {
   constexpr static OpcodeInfo opcInfo[] = {
 #define HEADER
 #define FOOTER
-#define _ADD_OP_1(x) {#x},
-#define _ADD_OP_2(x, flags) {#x, {flags}},
-#define ADD_OP(...) DYNO_VA_MACRO(_ADD_OP, __VA_ARGS__)
+#define ADD_OP(...) DYNO_OPCODE_INFO(__VA_ARGS__)
 #include "OpInstrs.inc"
   };
 };

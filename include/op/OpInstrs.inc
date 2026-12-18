@@ -9,22 +9,22 @@
 #endif
 
 #ifndef ADD_OP
-#define ADD_OP(x) x
+#define ADD_OP(x, ...) x
 #endif
 
 HEADER
 
 ADD_OP(EXEC_GRAPH)
 
-ADD_OP(IF)
-ADD_OP(SWITCH)
+ADD_OP(IF, {.noCSE = true})
+ADD_OP(SWITCH, {.noCSE = true})
 
-ADD_OP(CASE)
-ADD_OP(CASE_DEFAULT)
+ADD_OP(CASE, {.noCSE = true})
+ADD_OP(CASE_DEFAULT, {.noCSE = true})
 
-ADD_OP(WHILE)
-ADD_OP(DO_WHILE)
-ADD_OP(FOR)
+ADD_OP(WHILE, {.noCSE = true})
+ADD_OP(DO_WHILE, {.noCSE = true})
+ADD_OP(FOR, {.noCSE = true})
 ADD_OP(YIELD, {.noCSE = true})
 ADD_OP(UNYIELD, {.noCSE = true})
 

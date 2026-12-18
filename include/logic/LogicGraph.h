@@ -1,6 +1,5 @@
 #pragma once
 
-#include "logic/IDs.h"
 #include "dyno/Constant.h"
 #include "dyno/Context.h"
 #include "dyno/Instr.h"
@@ -10,6 +9,8 @@
 #include "dyno/ObjMap.h"
 #include "dyno/Symbol.h"
 #include "hw/Wire.h"
+#include "hw/passes/CommonSubexpressionElimination.h"
+#include "logic/IDs.h"
 #include "op/IDs.h"
 #include "op/OpContext.h"
 #include "support/ArrayRef.h"
@@ -149,21 +150,27 @@ public:
   Vec<LogicIO> outputs;
   LogicBitRef zero;
   RemapObjMap<ObjMapVec<LogicBit, unsigned>, LogicBitRef::ID_SHIFT> useCounts;
+  CSEDedupeMap dedupeMap;
 
-  LogicGraph(SymbolStore *symbols = nullptr) : core(symbols) {
+  LogicGraph(SymbolStore *symbols = nullptr) : core(symbols), dedupeMap(ctx) {
     ctx.registerDialect(core);
     ctx.registerDialect(op);
     ctx.registerDialect(logic);
+    instrs().destroyHooks.emplace_back(
+        [this](InstrRef instr) { dedupeMap.erase(instr); });
     blockRef = core.createBlock();
     zero = createBit();
     assert(zero.idx() == 0);
     assert(getOne().idx() == 0 && getOne().invert());
   }
 
-  LogicGraph(const LogicGraph &other) : core(other.core.symbols) {
+  LogicGraph(const LogicGraph &other)
+      : core(other.core.symbols), dedupeMap(ctx) {
     ctx.registerDialect(core);
     ctx.registerDialect(op);
     ctx.registerDialect(logic);
+    instrs().destroyHooks.emplace_back(
+        [this](InstrRef instr) { dedupeMap.erase(instr); });
 
     auto &o = const_cast<LogicGraph &>(other);
     blockRef = core.createBlock();
@@ -195,6 +202,7 @@ public:
       for (auto oldOp : oldInstr.others())
         ib.addRef(mapRef(oldOp.as<LogicBitRef>()));
       blockRef.append(newInstr);
+      dedupeMap.findOrInsert(newInstr);
     }
 
     for (auto oldIn : o.inputs)
@@ -214,7 +222,7 @@ public:
 
   LogicBitRef createBit() {
     auto bit = bits().create();
-    useCounts.resize(bit.idx() + 1);
+    useCounts.ensure(bit);
     return bit;
   }
 
@@ -230,10 +238,20 @@ public:
   LogicBitRef createGate(DialectOpcode opc, ArrayRef<LogicBitRef> operands) {
     auto bit = createBit();
     auto instr = instrs().create(1 + operands.size(), opc);
-    InstrBuilder ib{instr};
-    ib.addRef(bit);
-    ib.other();
-    ib.addRefs(Range{operands});
+    {
+      InstrBuilder ib{instr};
+      ib.addRef(bit);
+      ib.other();
+      ib.addRefs(Range{operands});
+    }
+
+    auto [found, it] = dedupeMap.findOrInsert(instr);
+    if (found) {
+      auto existing = ctx.getStore<Instr>().resolve(it.val());
+      ctx.destroyInstr(instr);
+      return existing.def(0).as<LogicBitRef>();
+    }
+
     blockRef.append(instr);
     for (auto op : operands)
       ++useCounts[op.nonInverted()];
@@ -333,6 +351,7 @@ public:
   }
 
   void reset() {
+    dedupeMap.clear();
     ctx.reset();
     inputs.clear();
     outputs.clear();

@@ -2,6 +2,7 @@
 #include "dyno/Context.h"
 #include "dyno/Obj.h"
 #include "hw/HWContext.h"
+#include "hw/Register.h"
 #include "support/Debug.h"
 #include <fstream>
 

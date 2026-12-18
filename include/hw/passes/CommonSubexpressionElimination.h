@@ -9,8 +9,8 @@
 #include "dyno/Pass.h"
 #include "hw/HWAbstraction.h"
 #include "hw/HWContext.h"
+#include "hw/HWDebug.h"
 #include "hw/HWInstr.h"
-#include "hw/HWPrinter.h"
 #include "hw/IDs.h"
 #include "hw/Register.h"
 #include "hw/analysis/ControlFlow.h"
@@ -63,10 +63,15 @@ public:
   uint32_t hashOperand(IsThinOperandRef auto operand) {
     return DenseMapInfo<DynObjRef>::getHashValue(operand->thin());
   }
+  ProcessIRef parentProc(IsInstrRef auto instr) {
+    auto block = HWInstrRef{instr}.parentBlock(ctx);
+    if (!block || !block.def())
+      return nullref;
+    return HWInstrRef{instr}.parentProc(ctx);
+  }
   uint32_t hashTrivia(IsInstrRef auto instr) {
     // todo: incorporate def numBits into the hash
-    return DenseMapInfo<DynObjRef>::getHashValue(
-        HWInstrRef{instr}.parentProc(ctx));
+    return DenseMapInfo<DynObjRef>::getHashValue(parentProc(instr));
   }
   uint32_t hashInstr(IsInstrRef auto instr) {
     uint32_t acc = 0;
@@ -106,7 +111,7 @@ public:
       if (lhs.other(i)->thin() != rhs.other(i)->thin())
         return false;
 
-    if (HWInstrRef{lhs}.parentProc(ctx) != HWInstrRef{rhs}.parentProc(ctx))
+    if (parentProc(lhs) != parentProc(rhs))
       return false;
 
     for (size_t i = 0; i < lhs.getNumDefs(); i++)
@@ -136,14 +141,6 @@ public:
       cur = HWInstrRef{defI};
     }
     return ctx.opcodeInfosIF[instr].flags.noCSE() ||
-           instr.isOpc(HW_STORE, HW_STORE_DEFER, HW_ASSERT_DEFER, OP_ASSERT,
-                       HW_PRINT_DEFER, HW_PRINT, OP_IF, OP_WHILE, OP_DO_WHILE,
-                       OP_FOR, OP_CALL, OP_SWITCH, OP_YIELD, OP_UNYIELD,
-                       OP_CASE, OP_CASE_DEFAULT, HW_CASE_Z, HW_CASE_X,
-                       HW_COMB_PROCESS_DEF, HW_INIT_PROCESS_DEF,
-                       HW_FINAL_PROCESS_DEF, HW_SEQ_PROCESS_DEF,
-                       HW_LATCH_PROCESS_DEF, HW_NETLIST_PROCESS_DEF,
-                       LOGIC_GRAPH_DEF, LOGIC_GRAPH_OUTPUT, LOGIC_GRAPH_INPUT) ||
            (keepLoadStoreOrder && instr.isOpc(HW_LOAD));
   }
 
@@ -197,8 +194,7 @@ public:
       return nullref;
     auto other = ctx.resolve(it.val());
 
-    assert(HWInstrRef{other}.parentProc(ctx) ==
-           HWInstrRef{instr}.parentProc(ctx));
+    assert(parentProc(other) == parentProc(instr));
 
     if (keepNew) {
       it.val() = instr;

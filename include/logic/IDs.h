@@ -29,12 +29,12 @@ TYPES(CEXPR_EXPAND)
 #undef CEXPR_EXPAND
 
 #define HEADER enum class LogicOpcID : uint16_t {
-#define ADD_OP(x) LOGIC_##x,
+#define ADD_OP(x, ...) LOGIC_##x,
 #include "LogicInstrs.inc"
 
 #define HEADER
 #define FOOTER
-#define ADD_OP(x)                                                              \
+#define ADD_OP(x, ...)                                                         \
   constexpr LogicOpcode LOGIC_##x{uint16_t(LogicOpcID::LOGIC_##x)};
 #include "LogicInstrs.inc"
 
@@ -49,7 +49,7 @@ template <> struct DialectTraits<DIALECT_LOGIC> {
   constexpr static OpcodeInfo opcInfo[] = {
 #define HEADER
 #define FOOTER
-#define ADD_OP(x) {#x},
+#define ADD_OP(...) DYNO_OPCODE_INFO(__VA_ARGS__)
 #include "LogicInstrs.inc"
   };
 };

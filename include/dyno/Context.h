@@ -209,6 +209,8 @@ public:
         [&](InstrRef instr) { instrSourceLocInfo.resetDebugInfo(instr); });
   }
 
+  void onRegistration(Context &ctx);
+
   void setSymbols(SymbolStore &symbolStore) {
     symbols = &symbolStore;
     resolverMethods[CORE_SYMBOL.type & 127] =
@@ -294,6 +296,8 @@ public:
     assert(!contexts[T::dialect].ctx && "already registered?");
     contexts.registerDialect(T::dialect,
                              TypeErasedCtx{reinterpret_cast<void *>(&context)});
+    if constexpr (requires { context.onRegistration(*this); })
+      context.onRegistration(*this);
 
     if constexpr (requires { context.reset(); })
       resets.emplace_back(CallableRef{&context, &BindMethod<&T::reset>::fv});
@@ -334,13 +338,15 @@ public:
 
     for (auto oref : instr.defs()) {
       auto obj = oref->fat();
-      if (Operand::isDefUseOperand(obj)) {
 #ifdef DYNO_DBG
+      oref.replace(FatDynObjRef{nullref});
+      if (Operand::isDefUseOperand(obj)) {
         reinterpret_cast<InstrDefUse *>(obj.getPtr())
             ->replaceAllUsesWith(nullref);
-#endif
       }
-      destroy(obj);
+#endif
+      if (obj)
+        destroy(obj);
     }
 
     if (getCtx<CoreDialectContext>().cfg.contains(instr))
@@ -349,5 +355,12 @@ public:
     getStore<Instr>()._destroy_no_hook(instr);
   }
 };
+
+inline void CoreDialectContext::onRegistration(Context &ctx) {
+  cfg.blocks.destroyHooks.emplace_back([&ctx](BlockRef block) {
+    for (auto instr : block.unordered().reverse())
+      ctx.destroyInstr(instr);
+  });
+}
 
 }; // namespace dyno
