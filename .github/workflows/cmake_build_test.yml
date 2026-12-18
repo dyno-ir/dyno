@@ -52,16 +52,9 @@ jobs:
 
     - name: Clone dependencies
       run: |
-        git config --file .gitmodules --get-regexp 'submodule\..*\.path' | while read -r key path; do
-          name=${key#submodule.}
-          name=${name%.path}
-          url=$(git config --file .gitmodules --get "submodule.$name.url")
-          hash=$(git ls-tree HEAD "$path" | awk '{print $3}')
-          rm -rf "$path"
-          git clone "$url" "$path"
-          git -C "$path" checkout "$hash"
-          git -C "$path" submodule update --init --recursive
-        done
+        git submodule update --init --recursive
+        git submodule update --init --checkout test/dyno-sv-test
+        git -C test/dyno-sv-test submodule update --init --recursive
 
     - name: Configure CMake
       env:

@@ -1,11 +1,11 @@
 [submodule "tools/dyno-sv/slang"]
 	path = tools/dyno-sv/slang
-	url = https://github.com/dyno-ir/slang.git
+	url = ../slang.git
 [submodule "tools/dyno-sim/libfst"]
 	path = tools/dyno-sim/libfst
 	url = https://github.com/gtkwave/libfst
 [submodule "test/dyno-sv-test"]
 	path = test/dyno-sv-test
-	url = https://github.com/dyno-ir/dyno-sv-test.git
+	url = ../dyno-sv-test.git
 	update = none
 	ignore = all
