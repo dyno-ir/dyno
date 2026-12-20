@@ -616,7 +616,6 @@ public:
         destroyList.emplace_back(asIf);
         break;
       }
-      // todo: for loop
       case *OP_WHILE: {
         auto asWhile = instr.as<WhileInstrRef>();
         auto startDepth = depth;
@@ -672,20 +671,22 @@ public:
         break;
       }
 
-      case *OP_DO_WHILE: {
-        auto asWhile = instr.as<DoWhileInstrRef>();
+      case *OP_DO_WHILE:
+      case *OP_FOR: {
+        BlockRef block;
+        if (instr.isOpc(OP_FOR))
+          block = instr.as<ForInstrRef>().getBlock();
+        else
+          block = instr.as<DoWhileInstrRef>().getBlock();
 
         auto startDepth = depth;
         auto bodyDepth = ++depth;
-
-        auto block = asWhile.getBlock();
 
         // First pass through loop body, detect stores and convert to yields.
         runOnBlock(proc, block);
 
         auto [yieldVals, materializedYieldVals, unyieldWires] =
-            analyzeAndCreateLoopYields<1>(build, asWhile,
-                                          MutArrayRef(&block, 1));
+            analyzeAndCreateLoopYields<1>(build, instr, MutArrayRef(&block, 1));
         if (!materializedYieldVals.empty()) {
           auto [oldY, newY] =
               build.extendOrNewYield(block, materializedYieldVals);
@@ -693,6 +694,11 @@ public:
             destroyList.emplace_back(oldY);
         }
         if (!unyieldWires.empty()) {
+          if (instr.isOpc(OP_FOR) && !getBlockUnyield(block)) {
+            auto iterWire = ctx.getStore<Wire>().create(
+                instr.as<ForInstrRef>().getLower()->as<HWValue>().getNumBits());
+            unyieldWires.insert(unyieldWires.begin(), iterWire);
+          }
           auto [oldUY, newUY] = build.extendOrNewUnyield(block, unyieldWires);
           if (oldUY)
             destroyList.emplace_back(oldUY);
@@ -711,9 +717,9 @@ public:
         }
         depth = startDepth;
 
-        bool deleteOld = addYieldsToLoopInstr(build, asWhile, yieldVals);
+        bool deleteOld = addYieldsToLoopInstr(build, instr, yieldVals);
         if (deleteOld)
-          destroyList.emplace_back(asWhile);
+          destroyList.emplace_back(instr);
 
         break;
       }
