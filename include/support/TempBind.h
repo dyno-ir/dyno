@@ -1,5 +1,6 @@
 #pragma once
 
+#include "support/SmallVec.h"
 #include <memory>
 #include <optional>
 
@@ -47,6 +48,21 @@ public:
     return *this;
   }
   explicit operator bool() const { return !!val; }
+};
+
+template <typename T, unsigned N = 4> class TempBindPtrStack {
+  SmallVec<T *, N> stack;
+
+public:
+  [[nodiscard]] RAIIToken<TempBindPtrStack> bind(T *toVal) {
+    stack.push_back(toVal);
+    return RAIIToken<TempBindPtrStack>{*this};
+  }
+  void unbind() { stack.pop_back(); }
+  T *get() const { return stack.empty() ? nullptr : stack.back(); }
+  T *operator->() const { return get(); }
+  T &operator*() const { return *get(); }
+  explicit operator bool() const { return !stack.empty(); }
 };
 
 // unsafe memory aquisition without init wrapper

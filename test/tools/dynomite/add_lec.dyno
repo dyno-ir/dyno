@@ -1,0 +1,115 @@
+meta.LOWER_OPS_PASS
+meta.INST_COMBINE_PASS
+  map("fuseCommutative": "0", "removeAssumes": "1", "boolExprSimplify": "0",
+      "inferMuxs": "0", "muxToBitwise": "0")
+meta.AGGRESSIVE_DEAD_CODE_ELIMINATION_PASS map("keepRegs": "NAMED")
+meta.AIG_CONSTRUCT_PASS
+meta.LOGICAL_EQUIVALENCE_CHECK_PASS
+meta.LOWER_TSEITIN_PASS
+meta.SAT_SOLVER_PASS
+
+MODULE_DEF :module("add16"), :block {
+  INPUT_REGISTER_DEF %in_a:register(16)
+  INPUT_REGISTER_DEF %in_b:register(16)
+  OUTPUT_REGISTER_DEF %out_s:register(17)
+  COMB_PROCESS_DEF :process, :block {
+    LOAD %a:wire(16), %in_a
+    LOAD %b:wire(16), %in_b
+    ZEXT %az:wire(17), %a
+    ZEXT %bz:wire(17), %b
+    ADD %s:wire(17), %az, %bz
+    STORE %s, %out_s
+  }
+}
+
+MODULE_DEF :module("add16"), :block {
+  INPUT_REGISTER_DEF %r_in_a:register(16)
+  INPUT_REGISTER_DEF %r_in_b:register(16)
+  OUTPUT_REGISTER_DEF %r_out_s:register(17)
+  COMB_PROCESS_DEF :process, :block {
+    LOAD %r_a:wire(16), %r_in_a
+    LOAD %r_b:wire(16), %r_in_b
+    XOR %p:wire(16), %r_a, %r_b
+    AND %g:wire(16), %r_a, %r_b
+    SPLICE %s0:wire(1), %p, #32'd0
+    SPLICE %c1:wire(1), %g, #32'd0
+    SPLICE %p1:wire(1), %p, #32'd1
+    SPLICE %g1:wire(1), %g, #32'd1
+    XOR %s1:wire(1), %p1, %c1
+    AND %t1:wire(1), %p1, %c1
+    OR %c2:wire(1), %g1, %t1
+    SPLICE %p2:wire(1), %p, #32'd2
+    SPLICE %g2:wire(1), %g, #32'd2
+    XOR %s2:wire(1), %p2, %c2
+    AND %t2:wire(1), %p2, %c2
+    OR %c3:wire(1), %g2, %t2
+    SPLICE %p3:wire(1), %p, #32'd3
+    SPLICE %g3:wire(1), %g, #32'd3
+    XOR %s3:wire(1), %p3, %c3
+    AND %t3:wire(1), %p3, %c3
+    OR %c4:wire(1), %g3, %t3
+    SPLICE %p4:wire(1), %p, #32'd4
+    SPLICE %g4:wire(1), %g, #32'd4
+    XOR %s4:wire(1), %p4, %c4
+    AND %t4:wire(1), %p4, %c4
+    OR %c5:wire(1), %g4, %t4
+    SPLICE %p5:wire(1), %p, #32'd5
+    SPLICE %g5:wire(1), %g, #32'd5
+    XOR %s5:wire(1), %p5, %c5
+    AND %t5:wire(1), %p5, %c5
+    OR %c6:wire(1), %g5, %t5
+    SPLICE %p6:wire(1), %p, #32'd6
+    SPLICE %g6:wire(1), %g, #32'd6
+    XOR %s6:wire(1), %p6, %c6
+    AND %t6:wire(1), %p6, %c6
+    OR %c7:wire(1), %g6, %t6
+    SPLICE %p7:wire(1), %p, #32'd7
+    SPLICE %g7:wire(1), %g, #32'd7
+    XOR %s7:wire(1), %p7, %c7
+    AND %t7:wire(1), %p7, %c7
+    OR %c8:wire(1), %g7, %t7
+    SPLICE %p8:wire(1), %p, #32'd8
+    SPLICE %g8:wire(1), %g, #32'd8
+    XOR %s8:wire(1), %p8, %c8
+    AND %t8:wire(1), %p8, %c8
+    OR %c9:wire(1), %g8, %t8
+    SPLICE %p9:wire(1), %p, #32'd9
+    SPLICE %g9:wire(1), %g, #32'd9
+    XOR %s9:wire(1), %p9, %c9
+    AND %t9:wire(1), %p9, %c9
+    OR %c10:wire(1), %g9, %t9
+    SPLICE %p10:wire(1), %p, #32'd10
+    SPLICE %g10:wire(1), %g, #32'd10
+    XOR %s10:wire(1), %p10, %c10
+    AND %t10:wire(1), %p10, %c10
+    OR %c11:wire(1), %g10, %t10
+    SPLICE %p11:wire(1), %p, #32'd11
+    SPLICE %g11:wire(1), %g, #32'd11
+    XOR %s11:wire(1), %p11, %c11
+    AND %t11:wire(1), %p11, %c11
+    OR %c12:wire(1), %g11, %t11
+    SPLICE %p12:wire(1), %p, #32'd12
+    SPLICE %g12:wire(1), %g, #32'd12
+    XOR %s12:wire(1), %p12, %c12
+    AND %t12:wire(1), %p12, %c12
+    OR %c13:wire(1), %g12, %t12
+    SPLICE %p13:wire(1), %p, #32'd13
+    SPLICE %g13:wire(1), %g, #32'd13
+    XOR %s13:wire(1), %p13, %c13
+    AND %t13:wire(1), %p13, %c13
+    OR %c14:wire(1), %g13, %t13
+    SPLICE %p14:wire(1), %p, #32'd14
+    SPLICE %g14:wire(1), %g, #32'd14
+    XOR %s14:wire(1), %p14, %c14
+    AND %t14:wire(1), %p14, %c14
+    OR %c15:wire(1), %g14, %t14
+    SPLICE %p15:wire(1), %p, #32'd15
+    SPLICE %g15:wire(1), %g, #32'd15
+    XOR %s15:wire(1), %p15, %c15
+    AND %t15:wire(1), %p15, %c15
+    OR %c16:wire(1), %g15, %t15
+    CONCAT %r_s:wire(17), %c16, %s15, %s14, %s13, %s12, %s11, %s10, %s9, %s8,
+                          %s7, %s6, %s5, %s4, %s3, %s2, %s1, %s0
+    STORE %r_s, %r_out_s
+  }
+}

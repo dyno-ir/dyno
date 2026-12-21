@@ -5,6 +5,7 @@
 #include "dyno/Obj.h"
 #include "dyno/ObjMap.h"
 #include "support/Debug.h"
+#include "support/ListVec.h"
 #include "support/RTTI.h"
 #include "support/TempBind.h"
 #include <cassert>
@@ -20,32 +21,17 @@ class Block {
   friend class BlockRef;
   friend class BlockRef_iterator_base;
 
-  struct Node {
-    uint32_t next;
-    uint32_t prev;
-    InstrRef ref;
-
-    Node(InstrRef ref, ObjID next, ObjID prev)
-        : next(next), prev(prev), ref(ref) {}
-    Node() = default;
-  };
-
-  using iterator = Node *;
-
 public:
   InstrDefUse defUse;
 
 private:
-  SmallVec<Node, 16> instrs;
+  template <typename T> using InstrNodeVec = SmallVec<T, 16>;
+  ListVec<InstrRef, InstrNodeVec> instrs{InstrRef{nullref}};
   CFG *cfg;
-  bool sorted;
   ObjRef<Block> ref;
 
 public:
-  Block(ObjRef<Block> ref, CFG &cfg) : cfg(&cfg), sorted(true), ref(ref) {
-    instrs.emplace_back(InstrRef{nullref}, IDImpl<uint32_t>{0},
-                        IDImpl<uint32_t>{0});
-  }
+  Block(ObjRef<Block> ref, CFG &cfg) : cfg(&cfg), ref(ref) {}
 };
 
 template <> struct ObjTraits<Block> {
@@ -119,51 +105,37 @@ public:
   BlockRef_iterator_base(BlockRef block, uint32_t pos);
   BlockRef_iterator_base(Block *block, uint32_t pos) : block(block), pos(pos) {}
 
-  value_type &operator*() const { return entry().ref; }
-  pointer operator->() const { return &entry().ref; }
-  InstrRef instr() const { return entry().ref; }
+  value_type &operator*() const { return entry(); }
+  pointer operator->() const { return &entry(); }
+  InstrRef instr() const { return entry(); }
 
   explicit operator bool() { return bool(block); }
 
   void erase() {
-    cfg().map[entry().ref] = CFG::Node{nullref, 0};
-    entryOrderedPrev().next = entry().next;
-    entryOrderedNext().prev = entry().prev;
-    if (block->instrs.erase_unordered(block->instrs.begin() + pos)) {
-      // pos is now the former tail element. make sure prev/next and cfg have
-      // the updated index
-      entryOrderedPrev().next = pos;
-      entryOrderedNext().prev = pos;
-      cfg().map[entry().ref].blockPos = pos;
-      block->sorted = false;
-    }
+    cfg().map[entry()] = CFG::Node{nullref, 0};
+    if (block->instrs.erase(pos))
+      cfg().map[entry()].blockPos = pos;
   }
 
   void replace(InstrRef ref) {
     auto oldI = instr();
     auto &lval = cfg().map.get_ensure(ref);
-    lval = cfg().map[entry().ref];
-    cfg().map[entry().ref] = CFG::Node{nullref, 0};
-    entry().ref = ref;
+    lval = cfg().map[entry()];
+    cfg().map[entry()] = CFG::Node{nullref, 0};
+    entry() = ref;
 
     if (cfg().numbering)
       cfg().numbering->replace(oldI, ref);
   }
 
   void insertPrev(InstrRef ref) {
-    block->sorted = (pos == 0);
-    uint32_t newID = block->instrs.size();
-    block->instrs.emplace_back(ref, IDImpl<uint32_t>{pos},
-                               IDImpl<uint32_t>{entry().prev});
-    entryOrderedPrev().next = newID;
-    entry().prev = newID;
+    uint32_t newPos = block->instrs.insertPrev(pos, ref);
     auto &cfgMapEntry = cfg().map.get_ensure(ref);
     cfgMapEntry.block = block->ref;
-    cfgMapEntry.blockPos = newID;
+    cfgMapEntry.blockPos = newPos;
 
     if (cfg().numbering)
-      cfg().numbering->insert(
-          BlockRef_iterator_base{block, block->instrs.size() - 1});
+      cfg().numbering->insert(BlockRef_iterator_base{block, newPos});
   }
 
   auto blockRef() const;
@@ -171,9 +143,9 @@ public:
 
 protected:
   CFG &cfg() const { return *block->cfg; }
-  Block::Node &entry() const { return block->instrs[pos]; }
-  Block::Node &entryOrderedPrev() const { return block->instrs[entry().prev]; }
-  Block::Node &entryOrderedNext() const { return block->instrs[entry().next]; }
+  InstrRef &entry() const { return *block->instrs.at(pos); }
+  uint32_t orderedNext() const { return block->instrs.getNext(pos); }
+  uint32_t orderedPrev() const { return block->instrs.getPrev(pos); }
 };
 
 template <bool Ordered>
@@ -188,7 +160,7 @@ public:
 
   BlockRef_iterator &operator++() {
     if constexpr (Ordered) {
-      pos = entry().next;
+      pos = orderedNext();
     } else {
       ++pos;
     }
@@ -203,7 +175,7 @@ public:
 
   BlockRef_iterator &operator--() {
     if constexpr (Ordered) {
-      pos = entry().prev;
+      pos = orderedPrev();
     } else {
       --pos;
     }
@@ -249,9 +221,9 @@ public:
   using FatObjRef::FatObjRef;
   BlockRef(FatObjRef<Block> ref) : FatObjRef<Block>(ref) {}
 
-  size_t size() const { return ptr->instrs.size() - 1; }
+  size_t size() const { return ptr->instrs.size(); }
 
-  iterator begin() const { return {*this, ptr->instrs[0].next}; }
+  iterator begin() const { return {*this, ptr->instrs.getFirst()}; }
   iterator end() const { return {*this, 0}; }
 
   void append(InstrRef ref) { end().insertPrev(ref); }
@@ -264,7 +236,7 @@ public:
 
   iterator_unordered begin_unordered() { return {*this, 1}; }
   iterator_unordered end_unordered() {
-    return iterator{*this, uint32_t(ptr->instrs.size())};
+    return iterator{*this, uint32_t(ptr->instrs.size() + 1)};
   }
 
   Range<iterator_unordered> unordered() {
@@ -276,77 +248,26 @@ public:
 
   bool empty() const { return size() == 0; }
 
-  void clear_unsafe() {
-    ptr->instrs.clear();
-    ptr->instrs.emplace_back(InstrRef{nullref}, IDImpl<uint32_t>{0},
-                             IDImpl<uint32_t>{0});
-  }
+  void clear_unsafe() { ptr->instrs.clear(); }
   void clear() {
     for (auto instr : unordered())
       getCFG().map[instr] = CFG::Node{nullref, 0};
     clear_unsafe();
   }
 
-  void reserve(size_t count) { (*this)->instrs.reserve(count + 1); }
+  void reserve(size_t count) { ptr->instrs.reserve(count); }
 
   CFG &getCFG() { return *ptr->cfg; }
 
   void sort() {
-    if ((*this)->sorted)
-      return;
-    // think copy is faster than in place, just guess though.
-    auto &instrsOld = (*this)->instrs;
-    SmallVec<Block::Node, 16> instrsNew{instrsOld.size()};
-    instrsNew[0] =
-        Block::Node{InstrRef{nullref}, ObjID{1}, ObjID{instrsNew.size() - 1}};
-
-    size_t idx = 1;
-    for (auto instr : *this) {
-      uint32_t &pos = (*this)->cfg->map[instr].blockPos;
-      instrsNew[idx].ref = instrsOld[pos].ref;
-      instrsNew[idx].prev = idx - 1;
-      instrsNew[idx].next = idx + 1;
-      pos = idx;
-      idx++;
-    }
-    instrsNew.back().next = 0;
-
-    (*this)->instrs = std::move(instrsNew);
-    (*this)->sorted = 1;
+    ptr->instrs.sort([&](InstrRef instr, uint32_t newPos) {
+      getCFG().map[instr].blockPos = newPos;
+    });
   }
 
-  void sort_inplace() {
-    if ((*this)->sorted)
-      return;
-    // might still be broken
-    size_t idx = 1;
-    auto &instrs = (*this)->instrs;
-    for (auto instr : *this) {
-      uint32_t &pos = (*this)->cfg->map[instr].blockPos;
+  void sort_inplace() { sort(); }
 
-      if (pos == idx) {
-        idx++;
-        continue;
-      }
-
-      uint32_t a = instrs[idx].prev;
-      uint32_t b = instrs[idx].next;
-
-      instrs[instrs[pos].prev].next = idx;
-      instrs[instrs[pos].next].prev = idx;
-
-      instrs[a].next = pos;
-      instrs[b].prev = pos;
-
-      std::swap(instrs[idx], instrs[pos]);
-
-      pos = idx;
-      idx++;
-    }
-    (*this)->sorted = 1;
-  }
-
-  bool isSorted() const { return (*this)->sorted; }
+  bool isSorted() const { return ptr->instrs.isSorted(); }
 };
 
 inline BlockRef CFG::createBlock() { return blocks.create(*this); };

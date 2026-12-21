@@ -572,16 +572,10 @@ DSLParser::ParseResult DSLParser::parseIRAtom(bool opcPos) {
     return buildValue(ident == "def" ? DSL_REGEX_DEF : DSL_REGEX_USE, {inner});
   }
   if (opcPos) {
-    DYNO_EXPECT(opc, lex.peekExpectOpcode());
-    if (opc.getDialectID() == DialectID::invalid())
-      return error("ambiguous IR opcode, qualify its dialect");
-    lex.popExpectOpcode();
+    DYNO_EXPECT(opc, lex.popExpectOpcode());
     return buildValue(DSL_IR_PAT_OPC, {DSLIROpcRef(opc)});
   }
-  DYNO_EXPECT(irTy, lex.peekExpectType());
-  if (irTy.getDialectID() == DialectID::invalid())
-    return error("ambiguous IR type, qualify its dialect");
-  lex.popExpectType();
+  DYNO_EXPECT(irTy, lex.popExpectType());
   if (!lex.peekIs(DynoLexer::op_rbropen))
     return buildValue(DSL_IR_PAT_TY, {DSLIRTyRef(irTy)});
   auto parseFn =

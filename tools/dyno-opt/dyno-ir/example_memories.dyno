@@ -30,7 +30,7 @@ STDCELL_DEF :module("FakeRAM_288_syncread"), :block {
     ZEXT %w25:wire(32), %w18
     GEP %3:ptr, #32'd0, %w25, #32'd18, #32'd16
     MEM_LOAD %w29:wire(18), :mem_port(0), %r12, %3
-    ASSUME %w30:wire(18), %w29, %w2
+    hw.ASSUME %w30:wire(18), %w29, %w2
     LOAD %w31:wire(1), %clk
     FLIP_FLOP %w8:wire(18), %w31, %w30, %w2
     STORE %w8, %OUT_rdata

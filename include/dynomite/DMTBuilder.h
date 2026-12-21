@@ -1,0 +1,68 @@
+#pragma once
+
+#include "dyno/Builder.h"
+#include "dynomite/DMTContext.h"
+#include "dynomite/DMTInstr.h"
+#include "support/ArrayRef.h"
+#include <algorithm>
+
+namespace dyno {
+
+class DMTBuilder : public CoreBuilder {
+public:
+  using CoreBuilder::CoreBuilder;
+
+  SATClauseRef createClause(ArrayRef<SATLit> lits) {
+    auto &store = ctx.getStore<SATClause>();
+    auto scope = store.bind();
+    SATClauseRef clause = store.create(lits.size());
+    std::copy(lits.begin(), lits.end(), clause.begin());
+    return clause;
+  }
+
+  SATClauseDefIRef buildClauseDef(ArrayRef<SATLit> lits) {
+    auto scope = ctx.getStore<SATClause>().bind();
+    return buildInstrRaw(DMT_CLAUSE_DEF,
+                         ArrayRef<FatDynObjRef<>>{createClause(lits)})
+        .instr();
+  }
+
+  SATVarDefIRef buildVarDef(ArrayRef<SATVarRef> vars) {
+    return buildInstrRaw(DMT_VAR_DEF, vars).instr();
+  }
+
+  SATVarRef buildVar() {
+    SATVarRef var = ctx.getStore<SATVar>().create();
+    buildVarDef({var});
+    return var;
+  }
+
+  SATDefIRef buildSATDef() {
+    return buildInstrRaw(DMT_SAT_DEF,
+                         ArrayRef<FatDynObjRef<>>{cfg.createBlock()})
+        .instr();
+  }
+
+  SATVarRef buildGate(DialectOpcode opc, ArrayRef<SATVarRef> ins) {
+    SATVarRef gate = ctx.getStore<SATVar>().create();
+    buildInstrRaw(opc, ArrayRef<SATVarRef>{gate}, ins);
+    return gate;
+  }
+
+  SATAssumeIRef buildAssume(ArrayRef<SATVarRef> lits) {
+    return buildInstrRaw(OP_ASSUME, ArrayRef<FatDynObjRef<>>{}, lits).instr();
+  }
+
+  InstrRef buildAssertUnsat() {
+    return buildInstrRaw(DMT_ASSERT_UNSAT, 0).instr();
+  }
+
+  SATVarRef buildMovedVarDef(OperandRef def) {
+    auto var = def->as<SATVarRef>();
+    def.replace(FatDynObjRef<>{nullref});
+    buildVarDef({var});
+    return var;
+  }
+};
+
+} // namespace dyno

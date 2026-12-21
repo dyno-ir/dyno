@@ -233,6 +233,9 @@ private:
         isIdentLike(ident) ? generic.resolve(ident.ident.idx) : nullopt;
     if (!entry)
       return {makeErrorOnPeekToken(error)};
+    if (entry->getDialectID() == DialectID::invalid())
+      return {
+          makeErrorOnPeekToken("ambiguous name, qualify it with a dialect")};
     Pop();
     return *entry;
   }

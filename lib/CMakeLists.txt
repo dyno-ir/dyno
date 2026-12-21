@@ -22,6 +22,8 @@ add_library(core STATIC
     dsl/passes/Elaborate.cpp
     dsl/DSLEval.cpp
     dsl/DSLTypeAnalysis.cpp
+    dynomite/SAT.cpp
+    dynomite/passes/SATSolver.cpp
 )
 
 add_library(hw STATIC

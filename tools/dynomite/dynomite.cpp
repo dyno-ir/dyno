@@ -1,36 +1,80 @@
-#include "logic/AIGCut.h"
-#include "logic/AIGPrinter.h"
-#include "logic/passes/AIGBalance.h"
-#include "logic/passes/AIGSim.h"
-#include "logic/LogicGraph.h"
-#include <cassert>
-#include <fstream>
+#include "dyno/CFG.h"
+#include "dyno/Context.h"
+#include "dyno/FatContext.h"
+#include "dyno/HierBlockIterator.h"
+#include "dyno/Parser.h"
+#include "dynomite/DMTContext.h"
+#include "dynomite/PrintParse.h"
+#include "hw/HWContext.h"
+#include "hw/HWTypeIDs.h"
+#include "hw/PrintParse.h"
+#include "hw/passes/HWDialectPasses.h"
+#include "logic/LogicContext.h"
+#include "logic/PrintParse.h"
+#include "meta/MetaContext.h"
+#include "meta/PassPipelineInterpreter.h"
+#include "meta/PrintParse.h"
+#include "op/OpContext.h"
+#include "op/PrintParse.h"
+#include "support/CmdLineArgs.h"
+#include "support/ErrorRecovery.h"
+#include "support/MMap.h"
+#include "type/PrintParse.h"
+#include "type/TypeContext.h"
+#include <string>
 
 using namespace dyno;
 
-int main() {
-  std::ofstream os{"dump-logic.dot"};
-  AIGDotPrinter aigPrinter(os);
-  LogicGraph aig;
+CmdLineArg<Vec<StringRef>> argFileName{
+    std::nullopt, "input file", "Input Dyno-IR file(s) path.",
+    CmdLineArgFlags::POSITIONAL | CmdLineArgFlags::MANDATORY |
+        CmdLineArgFlags::MULTIPLE};
 
-  SmallVec<LogicBitRef, 8> ins;
-  for (unsigned i = 0; i < 10; ++i)
-    ins.emplace_back(aig.createInput());
+using DynomiteParser =
+    Parser<CoreDialectParser, MetaDialectParser, TypeDialectParser,
+           OpDialectParser, HWDialectParser, DMTDialectParser,
+           LogicDialectParser>;
 
-  auto out1 = aig.createAND(aig.createAND(ins[0], ins[1]), ins[2]);
-  aig.createOutput(out1);
+int main(int argc, char **argv) {
+  CmdLineArgHandler cmdLineArgHandler;
+  cmdLineArgHandler.registerArg(argFileName);
+  cmdLineArgHandler.parse(argc, argv);
 
-  auto out2 = aig.createAND(aig.createAND(ins[0], ins[1]).inverted(), ins[2]);
-  aig.createOutput(out2);
+  SymbolStore symbols;
+  FatContext ctx;
+  ctx.add<CoreDialectContext>(&symbols);
+  ctx.add<OpDialectContext>();
+  ctx.add<DMTDialectContext>();
+  ctx.add<LogicDialectContext>();
+  ctx.add<HWDialectContext>();
+  ctx.add<MetaDialectContext>();
+  ctx.add<TypeDialectContext>();
+  ctx.getCtx<TypeDialectContext>().baseTypeNames.registerDialect(
+      DIALECT_HW, hw::hwTypeDialectTypeNames);
 
-  aigPrinter.print(aig);
+  DynomiteParser parser{ctx};
+  BlockRef block = ctx.getCFG().createBlock();
+  for (auto file : *argFileName) {
+    std::string fileName{file.begin(), file.end()};
+    MMap mmap{fileName};
+    if (!mmap)
+      report_fatal_error("failed to open file: {}", fileName);
+    if (!parser.parse(mmap, fileName, block.end()))
+      return 1;
+  }
 
-  AIGBalance bal{aig};
-  LogicGraph newAIG = bal.run();
-  assert(AIGSim<uint64_t>::lec(aig, newAIG));
+  BlockRef flowBlock = ctx.getCFG().createBlock();
+  for (InstrRef instr : Range<StableBlockIterator>{block}.earlyincr()) {
+    if (instr.getDialect() != DIALECT_META)
+      continue;
+    ctx.getCFG()[instr].erase();
+    flowBlock.append(instr);
+  }
 
-  aigPrinter.print(newAIG);
-
-  AIGCutGenerator aigCuts{newAIG};
-  aigCuts.run();
+  ctx.getCtx<DMTDialectContext>().problems = block;
+  SmallVec<void *, 1> passCtorArgs{reinterpret_cast<void *>(&ctx)};
+  FatDynObjRef<> arg = nullref;
+  SmallVec<void *, 1> passRunArgs{reinterpret_cast<void *>(&arg)};
+  MetaPassPipelineInterpreter pipeline{ctx, passCtorArgs};
+  return pipeline.interpretPassPipeline(flowBlock, passRunArgs) ? 0 : 1;
 }

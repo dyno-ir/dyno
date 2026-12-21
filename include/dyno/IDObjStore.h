@@ -34,7 +34,7 @@ public:
     freeIds.push_back(ref.getObjID());
   }
 
-  ObjID::num_t getNumIDs() const { return nextId; }
+  ObjID::num_t numIDs() const { return nextId; }
 
   void reset() {
     freeIds.clear();

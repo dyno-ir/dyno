@@ -1,243 +1,322 @@
 #pragma once
 
-#include "dyno/IDObjStore.h"
-#include "dyno/NewDeleteObjStore.h"
+#include "dyno/ArenaObjStore.h"
 #include "dyno/Obj.h"
-#include "dyno/ObjPool.h"
 #include "dynomite/IDs.h"
-#include "support/Bits.h"
 #include "support/Debug.h"
-#include "support/PtrBitField.h"
-#include <algorithm>
-#include <array>
-#include <bit>
+#include "support/ListVec.h"
+#include "support/Ranges.h"
+#include "support/SmallVec.h"
 #include <cassert>
 #include <cstdint>
-#include <new>
-#include <type_traits>
+#include <initializer_list>
 
 namespace dyno {
 
-class SATVar {};
-
-template <> struct ObjTraits<SATVar> {
-  static constexpr DialectType ty{DMT_SAT_VAR};
-  using FatRefT = FatObjRef<SATVar>;
-};
-
 class SATLit {
   uint32_t num;
-  static constexpr uint32_t invalid = ~0;
+  static constexpr uint32_t invalid = ~0u;
 
 public:
-  constexpr static SATLit fromRaw(uint32_t val) {
+  static constexpr SATLit fromRaw(uint32_t val) {
     SATLit lit;
-    lit.setRaw(val);
+    lit.num = val;
     return lit;
   }
 
   SATLit() = default;
   constexpr SATLit(nullref_t) : num(invalid) {}
-
-  constexpr SATLit(ObjID varID, bool negated) : num(varID << 1 | negated) {}
+  constexpr SATLit(ObjID varID, bool negated) : num(varID.num << 1 | negated) {}
 
   constexpr bool isNegated() const { return num & 1; }
-
   constexpr ObjID getVarID() const { return ObjID(num >> 1); }
+  constexpr uint32_t raw() const { return num; }
 
-  constexpr explicit operator bool() const { return num == invalid; }
+  constexpr explicit operator bool() const { return num != invalid; }
 
-  friend bool operator==(SATLit a, SATLit b) { return a.num == b.num; }
-
-  constexpr void setRaw(uint32_t val) { num = val; }
-
-  constexpr uint32_t raw() { return num; }
-  constexpr uint64_t raw64hi() { return raw64lo() << 32; }
-  constexpr uint64_t raw64lo() { return num; }
-
-  constexpr SATLit negated() const { return {getVarID(), !isNegated()}; }
-  constexpr SATLit nonNegated() const { return {getVarID(), false}; }
-
+  constexpr SATLit negated() const { return fromRaw(num ^ 1); }
+  constexpr SATLit nonNegated() const { return fromRaw(num & ~1u); }
   constexpr SATLit operator-() const { return negated(); }
+
+  friend constexpr bool operator==(SATLit a, SATLit b) {
+    return a.num == b.num;
+  }
+  friend constexpr bool operator<(SATLit a, SATLit b) { return a.num < b.num; }
 };
 static_assert(sizeof(SATLit) == 4);
 
-template <typename Derived> class SATClauseMixin {
-private:
-  Derived &self() { return static_cast<Derived &>(*this); }
-
-public:
-  using iterator = SATLit *;
-
-  SATLit &lit(unsigned n) {
-    assert(n < self().getNumLiterals());
-    return *(self().begin() + n);
-  }
-  SATLit &operator[](unsigned i) { return lit(i); }
-};
-
-class SATClause : public TrailingObjArr<SATClause, SATLit>,
-                  public SATClauseMixin<SATClause> {
+class SATClause : public TrailingObjArr<SATClause, SATLit> {
   friend class TrailingObjArr;
-  friend class SATClauseRef;
-  unsigned redundant : 1;
-  unsigned lbd;
-  unsigned numLiterals;
+  uint32_t numLits;
+  uint32_t redundant : 1;
 
 public:
   using iterator = SATLit *;
 
-  SATClause(DynObjRef, unsigned numLiterals) : numLiterals(numLiterals) {}
+  SATClause(ObjRef<SATClause>, size_t numLits, bool redundant = false)
+      : numLits(numLits), redundant(redundant) {}
 
   iterator begin() { return trailing(); }
-  iterator end() { return trailing() + numLiterals; }
-  size_t getNumLiterals() { return numLiterals; }
+  iterator end() { return trailing() + numLits; }
+  uint32_t getNumLits() const { return numLits; }
+  bool isRedundant() const { return redundant; }
+
+  SATLit &operator[](uint32_t i) {
+    assert(i < numLits);
+    return trailing()[i];
+  }
 
 protected:
-  size_t getNumTrailing() { return numLiterals; }
+  size_t getNumTrailing() { return numLits; }
 };
 
-class SATBinClause : public SATClauseMixin<SATBinClause> {
-  std::array<SATLit, 2> litArr;
-
+class SATClauseRef : public ArenaObjRef<SATClause> {
 public:
-  using iterator = SATLit *;
+  using ArenaObjRef::ArenaObjRef;
 
-  static SATBinClause fromRaw(uint64_t val) {
-    return {SATLit::fromRaw(bit_select(val, 0, 32)),
-            SATLit::fromRaw(bit_select(val, 1, 32))};
-  }
-
-  // BinSATClause(SATLit litA) {
-  //   assert(litA);
-  //   lit[0] = litA;
-  //   lit[1] = nullref;
-  // }
-
-  SATBinClause(SATLit litA, SATLit litB) {
-    assert(litA && litB);
-    litArr[0] = litA;
-    litArr[1] = litB;
-  }
-
-  iterator begin() { return litArr.begin(); }
-  iterator end() { return litArr.end(); }
-
-  uint64_t raw() { return litArr[0].raw64lo() | litArr[1].raw64hi(); }
-
-  // bool isUnary() { return !bool(lit[1]); }
-
-  unsigned getNumLiterals() { return litArr.size(); }
+  SATLit *begin() const { return (*this)->begin(); }
+  SATLit *end() const { return (*this)->end(); }
+  uint32_t getNumLits() const { return (*this)->getNumLits(); }
+  SATLit &operator[](uint32_t i) const { return (**this)[i]; }
 };
-static_assert(sizeof(SATBinClause) == 8);
-static_assert(std::is_trivially_destructible_v<SATBinClause>);
-
-class SATClauseRef : public FatObjRef<SATClause>, SATClauseMixin<SATClauseRef> {
-  friend class SATClause;
-
-public:
-  using FatObjRef::FatObjRef;
-
-  iterator begin() { return (*this)->begin(); }
-  iterator end() { return (*this)->end(); }
-};
-
-// class SATBinClauseOrPtr {
-//   PtrBitField<SATClause, 1> ptr;
-//
-// public:
-//   SATBinClauseOrPtr(SATBinClause binClause) : ptr(binClause.raw() << 1 | 1)
-//   {}
-//
-//   SATBinClauseOrPtr(SATClauseRef ref) : ptr(ref.getPtr(), 0) {}
-//
-//   bool isBin() { return ptr.field(); }
-//
-//   SATBinClause asBin() {
-//     assert(isBin());
-//     return SATBinClause::fromRaw(ptr.num >> 1);
-//   }
-//
-//   SATClause *asPtr() {
-//     assert(!isBin());
-//     return ptr.getPtr();
-//   }
-//   SATClause *operator->() { return asPtr(); }
-//   SATClause &operator*() { return *asPtr(); }
-// };
-
-// class SATClauseTRef : public ObjRef<SATClause>, SATClauseMixin<SATClauseRef>
-// {
-//   friend class SATClause;
-//   public:
-// };
-
-using SATClauseStore = NewDeleteObjStore<SATClause>;
-using SATVarStore = IDObjStore<SATVar>;
 
 template <> struct ObjTraits<SATClause> {
   static constexpr DialectType ty{DMT_SAT_CLAUSE};
   using FatRefT = SATClauseRef;
 };
 
-class SATClauseBuilder {
-  SATClauseRef ref;
+using SATClauseStore = ArenaObjStore<SATClause>;
 
-  SATClauseBuilder() {}
-};
+class SATReason {
+  uint32_t tagged;
+  static constexpr uint32_t invalid = ~0u;
 
-class SATWatches {
+  static constexpr SATReason fromRaw(uint32_t val) {
+    SATReason reason;
+    reason.tagged = val;
+    return reason;
+  }
+
 public:
-  SATWatches() {}
+  SATReason() = default;
+  constexpr SATReason(nullref_t) : tagged(invalid) {}
+
+  static constexpr SATReason bin(SATLit other) {
+    return fromRaw(other.raw() << 1 | 1);
+  }
+  static SATReason clause(ObjRef<SATClause> ref) {
+    return fromRaw(ref.getObjID().num << 1);
+  }
+
+  constexpr explicit operator bool() const { return tagged != invalid; }
+  constexpr bool isBin() const { return tagged & 1; }
+
+  SATLit getBinLit() const {
+    assert(isBin());
+    return SATLit::fromRaw(tagged >> 1);
+  }
+  SATClauseRef getClause() const {
+    assert(!isBin());
+    return SATClauseRef{ObjRef<SATClause>{ObjID(tagged >> 1)}};
+  }
+
+  template <typename Fn> void forCauseLits(Fn fn) const {
+    if (isBin()) {
+      fn(getBinLit());
+      return;
+    }
+    SATClauseRef clause = getClause();
+    for (SATLit lit : Range{clause.begin() + 1, clause.end()})
+      fn(lit);
+  }
 };
+
+struct SATConflict {
+  SATLit falseLit;
+  SATReason reason;
+
+  constexpr SATConflict(nullref_t) : falseLit(nullref), reason(nullref) {}
+  constexpr SATConflict(SATLit falseLit, SATReason reason)
+      : falseLit(falseLit), reason(reason) {}
+
+  constexpr explicit operator bool() const { return bool(reason); }
+
+  template <typename Fn> void forLits(Fn fn) const {
+    if (reason.isBin()) {
+      fn(falseLit);
+      fn(reason.getBinLit());
+      return;
+    }
+    SATClauseRef clause = reason.getClause();
+    for (SATLit lit : clause)
+      fn(lit);
+  }
+};
+
+class SATWatch {
+  SATLit blocker;
+  uint32_t tagged;
+
+  constexpr SATWatch(SATLit blocker, uint32_t tagged)
+      : blocker(blocker), tagged(tagged) {}
+
+public:
+  static constexpr SATWatch bin(SATLit other) { return {other, 1}; }
+  static SATWatch clause(SATLit blocker, ObjRef<SATClause> ref) {
+    return {blocker, ref.getObjID().num << 1};
+  }
+
+  constexpr bool isBin() const { return tagged & 1; }
+  constexpr SATLit getBlocker() const { return blocker; }
+  SATClauseRef getClause() const {
+    assert(!isBin());
+    return SATClauseRef{ObjRef<SATClause>{ObjID(tagged >> 1)}};
+  }
+};
+static_assert(sizeof(SATWatch) == 8);
+
+enum class SATResult : uint8_t { Unknown, Sat, Unsat };
+
+struct SATStats {
+  uint64_t solves = 0;
+  uint64_t decisions = 0;
+  uint64_t propagations = 0;
+  uint64_t conflicts = 0;
+};
+
+class SATSolver;
+class SATVmtf {
+public:
+  using Stamp = uint32_t;
+  using List = ListVec<Stamp>;
+  List vars;
+  Stamp stamp = 0;
+  uint32_t searchPos = List::sentinel;
+
+  void bump(SATSolver &sat, ObjID var);
+  void bump(SATSolver &sat, MutArrayRef<ObjID> vars) {
+    std::sort(vars.begin(), vars.end(),
+              [&](ObjID a, ObjID b) { return *at(a) < *at(b); });
+    for (auto var : vars) {
+      bump(sat, var);
+    }
+  }
+
+  SATLit getLit(uint32_t pos) { return {ObjID(pos - 1), false}; }
+
+  SATLit decide(SATSolver &sat);
+
+  Stamp nextStamp() {
+    if (__builtin_add_overflow(stamp, 1, &stamp)) [[unlikely]] {
+      stamp = 0;
+      for (auto &x : Range{vars}.reverse())
+        x = ++stamp;
+      ++stamp;
+    }
+    return stamp;
+  }
+
+  List::iterator at(ObjID var) { return vars.at(var + 1); }
+
+  void on_addVar() {
+    uint32_t pos = vars.push_front(nextStamp());
+    searchPos = pos;
+  }
+
+  void on_unassign(SATLit lit) {
+    auto it = at(lit.getVarID());
+    if (*it > vars[searchPos]) {
+      searchPos = it.getPos();
+    }
+  }
+};
+
+using SATWatches = SmallVec<SATWatch, 6>;
 
 class SATSolver {
-public:
+  friend class SATVmtf;
   SATClauseStore clauses;
-  SATVarStore vars;
-  Vec<uint32_t> watches;
+  uint32_t numVars = 0;
+
+  Vec<int8_t> vals;
+  Vec<SATWatches> watches;
+  Vec<uint32_t> levels;
+  Vec<SATReason> reasons;
+  Vec<uint8_t> savedNeg;
+  Vec<uint8_t> seen;
+  SATVmtf vmtf;
+
   Vec<SATLit> trail;
+  Vec<uint32_t> levelStarts;
+  uint32_t propHead = 0;
 
-  SATLit addVar() { return SATLit{vars.create().getObjID(), false}; }
+  Vec<SATLit> assumptions;
+  Vec<SATLit> failedAssumptions;
+  bool assumptionFailed = false;
 
-  void addClause(std::initializer_list<SATLit> lits) {
-    auto ref = clauses.create(lits.size());
-    std::copy_n(lits.begin(), lits.size(), ref.begin());
+  SmallVec<SATLit, 16> pendingClause;
+  SmallVec<SATLit, 16> learned;
+
+  SATResult result = SATResult::Unknown;
+  bool inconsistent = false;
+  SATStats stats;
+
+  int8_t val(SATLit lit) const { return vals[lit.raw()]; }
+  int8_t val(ObjID var) const { return val(SATLit{var, false}); }
+  uint32_t getLevel(SATLit lit) const { return levels[lit.getVarID()]; }
+  SATReason getReason(SATLit lit) const { return reasons[lit.getVarID()]; }
+  uint32_t getDecisionLevel() const { return levelStarts.size(); }
+
+  void resetIncremental();
+  SATResult finish(SATResult res);
+  void addPendingClause();
+
+  void watchBin(SATLit a, SATLit b);
+  SATClauseRef createClause(ArrayRef<SATLit> lits, bool redundant);
+
+  void assign(SATLit lit, SATReason reason);
+  void unassign(SATLit lit);
+  void backtrack(uint32_t level);
+  SATConflict propagate(SATLit falseLit);
+  SATConflict propagate();
+
+  SATLit getDecision(uint32_t level) const;
+  SATLit decideAssumption();
+  SATLit decide();
+
+  void analyze(SATConflict conflict);
+  void analyzeFailed(SATLit falseAssumption);
+  void learn();
+  void bump(MutArrayRef<ObjID> vars);
+
+  bool checkModel();
+
+public:
+  SATLit addVar();
+
+  template <typename It> void addClause(Range<It> lits) {
+    pendingClause.clear();
+    pendingClause.push_back_range(lits);
+    addPendingClause();
   }
 
-  size_t getNumLiterals() { return 2 * vars.getNumIDs(); }
-
-  void solve() {
-    watches.clear();
-    watches.resize(getNumLiterals());
+  template <typename It> void assume(Range<It> lits) {
+    resetIncremental();
+    assumptions.push_back_range(lits);
+  }
+  void assume(std::initializer_list<SATLit> lits) {
+    assume(Range{lits.begin(), lits.end()});
   }
 
-  bool assign() { return false; }
-  bool analyze() { return false; }
+  SATResult solve();
+
+  bool value(SATLit lit) const;
+  bool isFailed(SATLit assumption) const;
+
+  uint32_t getNumVars() const { return numVars; }
+  const SATStats &getStats() const { return stats; }
+
+  void dump();
 };
 
-inline void dumpClause(SATClauseRef c) {
-  dbgs() << "{";
-  bool first = true;
-  for (auto &lit : c) {
-    if (!first) {
-      dbgs() << ", ";
-    }
-    if (lit.isNegated()) {
-      dbgs() << "-";
-    }
-    dbgs() << lit.getVarID();
-    first = false;
-  }
-  dbgs() << "}";
-}
-
-inline void dumpSATSolver(SATSolver &s) {
-  dbgs() << "Clauses:\n";
-  for (auto c : s.clauses) {
-    dumpClause(c);
-    dbgs() << "\n";
-  }
-}
-
-}; // namespace dyno
+} // namespace dyno

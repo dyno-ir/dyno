@@ -1,0 +1,317 @@
+meta.LOWER_TSEITIN_PASS
+meta.SAT_SOLVER_PASS
+dmt.SAT_DEF :block {
+  dmt.VAR_DEF %x:dmt.satvar, %y:dmt.satvar, %z:dmt.satvar
+  dmt.CLAUSE_DEF :dmt.clause(%x, %y, %z)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%x), %y)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%y), %z)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%z), dmt.inv(%x))
+  dmt.CLAUSE_DEF :dmt.clause(%x, dmt.inv(%y), dmt.inv(%z))
+  dmt.ASSERT_SAT
+  op.ASSERT dmt.inv(%x), dmt.inv(%y), %z
+  op.ASSUME %x
+  dmt.ASSERT_UNSAT
+  op.ASSUME %z
+  dmt.ASSERT_SAT
+  op.ASSERT dmt.inv(%y)
+  dmt.ASSERT_SAT
+  op.ASSERT dmt.inv(%x), dmt.inv(%y), %z
+}
+dmt.SAT_DEF :block {
+  dmt.VAR_DEF %a:dmt.satvar, %b:dmt.satvar
+  dmt.CLAUSE_DEF :dmt.clause(%a, %b)
+  dmt.CLAUSE_DEF :dmt.clause()
+  dmt.ASSERT_UNSAT
+  op.ASSUME %a
+  dmt.ASSERT_UNSAT
+}
+dmt.SAT_DEF :block {
+  dmt.VAR_DEF %a:dmt.satvar, %b:dmt.satvar, %c:dmt.satvar
+  dmt.CLAUSE_DEF :dmt.clause(%a, %a, dmt.inv(%b))
+  dmt.CLAUSE_DEF :dmt.clause(%b, dmt.inv(%b), %c)
+  dmt.CLAUSE_DEF :dmt.clause(%b)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%a), dmt.inv(%c), dmt.inv(%c))
+  dmt.ASSERT_SAT
+  op.ASSERT %a, %b, dmt.inv(%c)
+  dmt.CLAUSE_DEF :dmt.clause(%c, dmt.inv(%a))
+  dmt.ASSERT_UNSAT
+  dmt.ASSERT_UNSAT
+}
+dmt.SAT_DEF :block {
+  dmt.VAR_DEF %c0:dmt.satvar, %c1:dmt.satvar, %c2:dmt.satvar, %c3:dmt.satvar,
+              %c4:dmt.satvar, %c5:dmt.satvar, %c6:dmt.satvar, %c7:dmt.satvar,
+              %c8:dmt.satvar, %c9:dmt.satvar
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%c0), %c1)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%c1), %c2)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%c2), %c3)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%c3), %c4)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%c4), %c5)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%c5), %c6)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%c6), %c7)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%c7), %c8)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%c8), %c9)
+  op.ASSUME %c0
+  dmt.ASSERT_SAT
+  op.ASSERT %c0, %c1, %c2, %c3, %c4, %c5, %c6, %c7, %c8, %c9
+  op.ASSUME dmt.inv(%c9)
+  dmt.ASSERT_SAT
+  op.ASSERT dmt.inv(%c0), dmt.inv(%c1), dmt.inv(%c2), dmt.inv(%c3),
+            dmt.inv(%c4), dmt.inv(%c5), dmt.inv(%c6), dmt.inv(%c7),
+            dmt.inv(%c8), dmt.inv(%c9)
+  op.ASSUME %c0, dmt.inv(%c9)
+  dmt.ASSERT_UNSAT
+  op.ASSUME %c3, dmt.inv(%c2)
+  dmt.ASSERT_SAT
+  op.ASSERT %c3, %c4, %c5, %c6, %c7, %c8, %c9, dmt.inv(%c0), dmt.inv(%c1),
+            dmt.inv(%c2)
+  dmt.VAR_DEF %d0:dmt.satvar, %d1:dmt.satvar
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%c9), %d0)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%d0), %d1)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%d1), dmt.inv(%c5))
+  op.ASSUME %c0
+  dmt.ASSERT_UNSAT
+  op.ASSUME %c6
+  dmt.ASSERT_SAT
+  op.ASSERT %c6, %c7, %c8, %c9, %d0, %d1, dmt.inv(%c5), dmt.inv(%c0),
+            dmt.inv(%c1), dmt.inv(%c2), dmt.inv(%c3), dmt.inv(%c4)
+  dmt.CLAUSE_DEF :dmt.clause(%c0)
+  dmt.ASSERT_UNSAT
+  op.ASSUME %c9
+  dmt.ASSERT_UNSAT
+}
+dmt.SAT_DEF :block {
+  dmt.VAR_DEF %x0:dmt.satvar, %x1:dmt.satvar, %x2:dmt.satvar, %x3:dmt.satvar
+  op.XOR %par:dmt.satvar, %x0, %x1, %x2, %x3
+  op.ASSUME %par, dmt.inv(%x0), dmt.inv(%x1), dmt.inv(%x2)
+  dmt.ASSERT_SAT
+  op.ASSERT %x3
+  op.ASSUME %par, %x0, %x1, %x2, %x3
+  dmt.ASSERT_UNSAT
+  op.ASSUME dmt.inv(%par), %x0, %x1, dmt.inv(%x3)
+  dmt.ASSERT_SAT
+  op.ASSERT dmt.inv(%x2)
+  dmt.VAR_DEF %y0:dmt.satvar, %y1:dmt.satvar, %y2:dmt.satvar, %y3:dmt.satvar,
+              %y4:dmt.satvar, %y5:dmt.satvar, %y6:dmt.satvar, %y7:dmt.satvar,
+              %y8:dmt.satvar, %y9:dmt.satvar
+  op.XOR %wide:dmt.satvar, %y0, %y1, %y2, %y3, %y4, %y5, %y6, %y7, %y8, %y9
+  op.ASSUME %wide, dmt.inv(%y0), dmt.inv(%y1), dmt.inv(%y2), dmt.inv(%y3),
+            dmt.inv(%y4), dmt.inv(%y5), dmt.inv(%y6), dmt.inv(%y7),
+            dmt.inv(%y8)
+  dmt.ASSERT_SAT
+  op.ASSERT %y9
+  op.ASSUME dmt.inv(%wide), %y0, %y1, %y2, %y3, %y4, %y5, %y6, %y7, %y8
+  dmt.ASSERT_SAT
+  op.ASSERT %y9
+  op.ASSUME %wide, %y0, %y1, %y2, %y3, %y4, %y5, %y6, %y7, %y8, %y9
+  dmt.ASSERT_UNSAT
+  op.XOR %same:dmt.satvar, %y0, %y0
+  op.XOR %opp:dmt.satvar, %y1, dmt.inv(%y1)
+  op.XOR %none:dmt.satvar
+  op.XOR %one:dmt.satvar, dmt.inv(%y2)
+  dmt.ASSERT_SAT
+  op.ASSERT dmt.inv(%same), %opp, dmt.inv(%none)
+  op.ASSUME %same
+  dmt.ASSERT_UNSAT
+  op.ASSUME dmt.inv(%opp)
+  dmt.ASSERT_UNSAT
+  op.ASSUME %one, %y2
+  dmt.ASSERT_UNSAT
+}
+dmt.SAT_DEF :block {
+  dmt.VAR_DEF %p00:dmt.satvar, %p01:dmt.satvar, %p02:dmt.satvar,
+              %p10:dmt.satvar, %p11:dmt.satvar, %p12:dmt.satvar,
+              %p20:dmt.satvar, %p21:dmt.satvar, %p22:dmt.satvar,
+              %p30:dmt.satvar, %p31:dmt.satvar, %p32:dmt.satvar
+  op.OR %in0:dmt.satvar, %p00, %p01, %p02
+  op.OR %in1:dmt.satvar, %p10, %p11, %p12
+  op.OR %in2:dmt.satvar, %p20, %p21, %p22
+  op.OR %in3:dmt.satvar, %p30, %p31, %p32
+  op.AND %c001:dmt.satvar, %p00, %p10
+  op.AND %c002:dmt.satvar, %p00, %p20
+  op.AND %c003:dmt.satvar, %p00, %p30
+  op.AND %c012:dmt.satvar, %p10, %p20
+  op.AND %c013:dmt.satvar, %p10, %p30
+  op.AND %c023:dmt.satvar, %p20, %p30
+  op.AND %c101:dmt.satvar, %p01, %p11
+  op.AND %c102:dmt.satvar, %p01, %p21
+  op.AND %c103:dmt.satvar, %p01, %p31
+  op.AND %c112:dmt.satvar, %p11, %p21
+  op.AND %c113:dmt.satvar, %p11, %p31
+  op.AND %c123:dmt.satvar, %p21, %p31
+  op.AND %c201:dmt.satvar, %p02, %p12
+  op.AND %c202:dmt.satvar, %p02, %p22
+  op.AND %c203:dmt.satvar, %p02, %p32
+  op.AND %c212:dmt.satvar, %p12, %p22
+  op.AND %c213:dmt.satvar, %p12, %p32
+  op.AND %c223:dmt.satvar, %p22, %p32
+  op.OR %clash:dmt.satvar, %c001, %c002, %c003, %c012, %c013, %c023, %c101,
+        %c102, %c103, %c112, %c113, %c123, %c201, %c202, %c203, %c212,
+        %c213, %c223
+  op.NOT %noclash:dmt.satvar, %clash
+  op.AND %ok:dmt.satvar, %in0, %in1, %in2, %in3, %noclash
+  op.ASSUME %ok
+  dmt.ASSERT_UNSAT
+  op.ASSUME dmt.inv(%ok)
+  dmt.ASSERT_SAT
+  op.ASSUME %in0, %in1, %in2, %noclash
+  dmt.ASSERT_SAT
+  op.ASSERT dmt.inv(%in3), dmt.inv(%ok)
+  op.ASSUME %p00, %p11, %in2, %noclash
+  dmt.ASSERT_SAT
+  op.ASSERT %p22, dmt.inv(%p20), dmt.inv(%p21), dmt.inv(%in3)
+  op.ASSUME %p00, %p11, %ok
+  dmt.ASSERT_UNSAT
+}
+dmt.SAT_DEF :block {
+  dmt.VAR_DEF %a0:dmt.satvar, %a1:dmt.satvar, %b0:dmt.satvar, %b1:dmt.satvar
+  logic.GRAPH_DEF %add:logic.graph {
+    op.AND %n1:logic.bit, %ba0:?logic.bit, logic.inv(%bb0:?logic.bit)
+    op.AND %n2:logic.bit, logic.inv(%ba0), %bb0
+    op.AND %n3:logic.bit, logic.inv(%n1), logic.inv(%n2)
+    op.AND %n4:logic.bit, %ba0, %bb0
+    op.AND %n5:logic.bit, %ba1:?logic.bit, logic.inv(%bb1:?logic.bit)
+    op.AND %n6:logic.bit, logic.inv(%ba1), %bb1
+    op.AND %n7:logic.bit, logic.inv(%n5), logic.inv(%n6)
+    op.AND %n8:logic.bit, logic.inv(%n7), logic.inv(%n4)
+    op.AND %n9:logic.bit, %n7, %n4
+    op.AND %n10:logic.bit, logic.inv(%n8), logic.inv(%n9)
+    op.AND %n11:logic.bit, %ba1, %bb1
+    op.AND %n12:logic.bit, logic.inv(%n7), %n4
+    op.AND %n13:logic.bit, logic.inv(%n11), logic.inv(%n12)
+    op.AND %n14:logic.bit, %ba0, logic.true
+  }
+  logic.GRAPH_INPUT %ba0:, %a0, %add
+  logic.GRAPH_INPUT %ba1:, %a1, %add
+  logic.GRAPH_INPUT %bb0:, %b0, %add
+  logic.GRAPH_INPUT %bb1:, %b1, %add
+  logic.GRAPH_OUTPUT %s0:dmt.satvar, %add, logic.inv(%n3)
+  logic.GRAPH_OUTPUT %s1:dmt.satvar, %add, logic.inv(%n10)
+  logic.GRAPH_OUTPUT %co:dmt.satvar, %add, logic.inv(%n13)
+  logic.GRAPH_OUTPUT %same0:dmt.satvar, %add, %n14
+  op.ASSUME %a0, %a1, %b0, dmt.inv(%b1)
+  dmt.ASSERT_SAT
+  op.ASSERT dmt.inv(%s0), dmt.inv(%s1), %co
+  op.ASSUME %a0, dmt.inv(%a1), dmt.inv(%b0), %b1
+  dmt.ASSERT_SAT
+  op.ASSERT %s0, %s1, dmt.inv(%co)
+  op.ASSUME %s0, %s1, %co
+  dmt.ASSERT_UNSAT
+  op.ASSUME %co, dmt.inv(%a1)
+  dmt.ASSERT_SAT
+  op.ASSERT %a0, %b0, %b1, dmt.inv(%s0), dmt.inv(%s1)
+  op.ASSUME %same0, dmt.inv(%a0)
+  dmt.ASSERT_UNSAT
+  op.ASSUME %a0
+  dmt.ASSERT_SAT
+  op.ASSERT %same0
+}
+dmt.SAT_DEF :block {
+  dmt.VAR_DEF %a:dmt.satvar, %b:dmt.satvar, %c:dmt.satvar, %p:dmt.satvar
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%p), %a, %b, %c)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%p), %a, dmt.inv(%b), dmt.inv(%c))
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%p), dmt.inv(%a), %b, dmt.inv(%c))
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%p), dmt.inv(%a), dmt.inv(%b), %c)
+  dmt.CLAUSE_DEF :dmt.clause(%p, dmt.inv(%a), %b, %c)
+  dmt.CLAUSE_DEF :dmt.clause(%p, %a, dmt.inv(%b), %c)
+  dmt.CLAUSE_DEF :dmt.clause(%p, %a, %b, dmt.inv(%c))
+  dmt.CLAUSE_DEF :dmt.clause(%p, dmt.inv(%a), dmt.inv(%b), dmt.inv(%c))
+  op.XOR %t:dmt.satvar, %a, %b
+  op.XOR %q:dmt.satvar, %t, %c
+  op.XOR %miter:dmt.satvar, %p, %q
+  op.ASSUME %miter
+  dmt.ASSERT_UNSAT
+  op.ASSUME dmt.inv(%miter), %a, %b, %c
+  dmt.ASSERT_SAT
+  op.ASSERT %p, %q
+}
+dmt.SAT_DEF :block {
+  dmt.VAR_DEF %s:dmt.satvar, %a:dmt.satvar, %b:dmt.satvar, %y:dmt.satvar
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%s), dmt.inv(%a), %y)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%s), %a, dmt.inv(%y))
+  dmt.CLAUSE_DEF :dmt.clause(%s, dmt.inv(%b), %y)
+  dmt.CLAUSE_DEF :dmt.clause(%s, %b, dmt.inv(%y))
+  op.NOT %ns:dmt.satvar, %s
+  op.AND %ta:dmt.satvar, %s, %a
+  op.AND %tb:dmt.satvar, %ns, %b
+  op.OR %mux:dmt.satvar, %ta, %tb
+  op.XOR %miter:dmt.satvar, %y, %mux
+  op.ASSUME %miter
+  dmt.ASSERT_UNSAT
+  op.ASSUME dmt.inv(%s), %b
+  dmt.ASSERT_SAT
+  op.ASSERT %y, %mux, dmt.inv(%miter)
+  dmt.VAR_DEF %nand:dmt.satvar
+  dmt.CLAUSE_DEF :dmt.clause(%nand, %a)
+  dmt.CLAUSE_DEF :dmt.clause(%nand, %b)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%nand), dmt.inv(%a), dmt.inv(%b))
+  op.OR %demorgan:dmt.satvar, dmt.inv(%a), dmt.inv(%b)
+  op.XOR %miter2:dmt.satvar, %nand, %demorgan
+  op.ASSUME %miter2
+  dmt.ASSERT_UNSAT
+}
+dmt.SAT_DEF :block {
+  dmt.VAR_DEF %a:dmt.satvar, %b:dmt.satvar, %cin:dmt.satvar,
+              %sum:dmt.satvar, %cout:dmt.satvar
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%sum), %a, %b, %cin)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%sum), %a, dmt.inv(%b), dmt.inv(%cin))
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%sum), dmt.inv(%a), %b, dmt.inv(%cin))
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%sum), dmt.inv(%a), dmt.inv(%b), %cin)
+  dmt.CLAUSE_DEF :dmt.clause(%sum, dmt.inv(%a), %b, %cin)
+  dmt.CLAUSE_DEF :dmt.clause(%sum, %a, dmt.inv(%b), %cin)
+  dmt.CLAUSE_DEF :dmt.clause(%sum, %a, %b, dmt.inv(%cin))
+  dmt.CLAUSE_DEF :dmt.clause(%sum, dmt.inv(%a), dmt.inv(%b), dmt.inv(%cin))
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%a), dmt.inv(%b), %cout)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%a), dmt.inv(%cin), %cout)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%b), dmt.inv(%cin), %cout)
+  dmt.CLAUSE_DEF :dmt.clause(%a, %b, dmt.inv(%cout))
+  dmt.CLAUSE_DEF :dmt.clause(%a, %cin, dmt.inv(%cout))
+  dmt.CLAUSE_DEF :dmt.clause(%b, %cin, dmt.inv(%cout))
+  logic.GRAPH_DEF %fa:logic.graph {
+    op.AND %m1:logic.bit, %fa_a:?logic.bit, logic.inv(%fa_b:?logic.bit)
+    op.AND %m2:logic.bit, logic.inv(%fa_a), %fa_b
+    op.AND %m3:logic.bit, logic.inv(%m1), logic.inv(%m2)
+    op.AND %m4:logic.bit, logic.inv(%m3), logic.inv(%fa_c:?logic.bit)
+    op.AND %m5:logic.bit, %m3, %fa_c
+    op.AND %m6:logic.bit, logic.inv(%m4), logic.inv(%m5)
+    op.AND %m7:logic.bit, %fa_a, %fa_b
+    op.AND %m8:logic.bit, logic.inv(%m3), %fa_c
+    op.AND %m9:logic.bit, logic.inv(%m7), logic.inv(%m8)
+  }
+  logic.GRAPH_INPUT %fa_a:, %a, %fa
+  logic.GRAPH_INPUT %fa_b:, %b, %fa
+  logic.GRAPH_INPUT %fa_c:, %cin, %fa
+  logic.GRAPH_OUTPUT %gsum:dmt.satvar, %fa, logic.inv(%m6)
+  logic.GRAPH_OUTPUT %gcout:dmt.satvar, %fa, logic.inv(%m9)
+  op.XOR %msum:dmt.satvar, %sum, %gsum
+  op.XOR %mcout:dmt.satvar, %cout, %gcout
+  op.OR %miter:dmt.satvar, %msum, %mcout
+  op.ASSUME %miter
+  dmt.ASSERT_UNSAT
+  op.ASSUME %msum
+  dmt.ASSERT_UNSAT
+  op.ASSUME %mcout
+  dmt.ASSERT_UNSAT
+  op.ASSUME %a, dmt.inv(%b), %cin
+  dmt.ASSERT_SAT
+  op.ASSERT dmt.inv(%sum), dmt.inv(%gsum), %cout, %gcout, dmt.inv(%miter)
+}
+dmt.SAT_DEF :block {
+  dmt.VAR_DEF %a:dmt.satvar, %b:dmt.satvar, %c:dmt.satvar, %maj:dmt.satvar
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%a), dmt.inv(%b), %maj)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%a), dmt.inv(%c), %maj)
+  dmt.CLAUSE_DEF :dmt.clause(dmt.inv(%b), dmt.inv(%c), %maj)
+  dmt.CLAUSE_DEF :dmt.clause(%a, %b, dmt.inv(%maj))
+  dmt.CLAUSE_DEF :dmt.clause(%a, %c, dmt.inv(%maj))
+  dmt.CLAUSE_DEF :dmt.clause(%b, %c, dmt.inv(%maj))
+  op.AND %ab:dmt.satvar, %a, %b
+  op.AND %bc:dmt.satvar, %b, %c
+  op.OR %bug:dmt.satvar, %ab, %bc
+  op.XOR %miter:dmt.satvar, %maj, %bug
+  op.ASSUME %miter
+  dmt.ASSERT_SAT
+  op.ASSERT %a, dmt.inv(%b), %c, %maj, dmt.inv(%bug)
+  op.ASSUME %miter, %b
+  dmt.ASSERT_UNSAT
+  op.ASSUME %miter, dmt.inv(%a)
+  dmt.ASSERT_UNSAT
+}

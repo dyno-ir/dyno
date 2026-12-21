@@ -76,6 +76,7 @@ ADD_OP(ICMP_UGE)
 ADD_OP(ICMP_SGE)
 
 ADD_OP(ASSERT, {.noCSE = true})
+ADD_OP(ASSUME, {.noCSE = true})
 
 FOOTER
 

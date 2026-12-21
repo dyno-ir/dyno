@@ -70,6 +70,7 @@ void registerDialectPasses_impls0(PassRegistry &passRegistry) {
 #include "hw/passes/LiftStdCells.h"
 #include "hw/passes/LinearizeControlFlow.h"
 #include "hw/passes/LoadCoalesce.h"
+#include "hw/passes/LogicalEquivalenceCheck.h"
 #include "hw/passes/LoopSimplify.h"
 
 namespace dyno {
@@ -86,6 +87,7 @@ void registerDialectPasses_impls1(PassRegistry &passRegistry) {
   passRegistry.registerPass<LiftStdCellsPass>(DIALECT_HW);
   passRegistry.registerPass<LinearizeControlFlowPass>(DIALECT_HW);
   passRegistry.registerPass<LoadCoalescePass>(DIALECT_HW);
+  passRegistry.registerPass<LogicalEquivalenceCheckPass>(DIALECT_HW);
   passRegistry.registerPass<LoopSimplifyPass>(DIALECT_HW);
 }
 } // namespace dyno
