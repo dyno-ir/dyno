@@ -47,14 +47,16 @@ public:
     case LOGIC_GRAPH.type: {
       auto graphRef = ref.as<LogicGraphRef>();
       auto &graph = graphRef->graph;
-      base->str << "logic.graph ";
+      base->printType(LOGIC_GRAPH);
+      base->str << ' ';
       for (auto bit : graph.bits())
         if (bit.hasSingleDef())
           base->introduceNameFor(bit);
       ContextPrinterWrapper<CoreDialectPrinter, OpDialectPrinter,
                             LogicDialectPrinter>
           graphPrinter{graph.ctx, base->str};
-      graphPrinter.setDefaultDialects({DIALECT_CORE, DIALECT_OP, DIALECT_HW});
+      for (auto dialect : base->getUsings())
+        graphPrinter.addUsing(dialect);
       graphPrinter.indentPrint.indent = base->indentPrint.indent;
       graphPrinter.printBlock(graph.block());
       break;
@@ -62,16 +64,18 @@ public:
     case LOGIC_BIT.type: {
       auto bit = ref.as<LogicBitRef>();
       if (bit.idx() == 0) {
-        base->str << (bit.invert() ? "logic.true" : "logic.false");
+        base->printType(bit.invert() ? LOGIC_TRUE : LOGIC_FALSE);
         break;
       }
       if (didIntroduce) {
         assert(!bit.invert());
-        base->str << "logic.bit";
+        base->printType(LOGIC_BIT);
         break;
       }
-      if (bit.invert())
-        base->str << "logic.inv(";
+      if (bit.invert()) {
+        base->printType(LOGIC_INV);
+        base->str << '(';
+      }
       base->printRefOrUse(bit.nonInverted(), true);
       if (bit.invert())
         base->str << ")";

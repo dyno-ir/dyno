@@ -1,3 +1,8 @@
+using core
+using op
+using hw
+using type
+
 STDCELL_DEF :module("FakeRAM_288_syncread"), :block {
   INPUT_REGISTER_DEF %clk:register(1)
   INPUT_REGISTER_DEF %IN_waddr:register(4)

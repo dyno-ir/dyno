@@ -28,7 +28,8 @@ public:
     case OP_MAP.type: {
       auto asMap = ref.as<MapRef>();
       bool first = true;
-      std::print(str, "map(");
+      base->printType(OP_MAP);
+      std::print(str, "(");
       for (auto [key, value] : asMap->data) {
         if (!first)
           std::print(str, ", ");
@@ -41,12 +42,14 @@ public:
     case OP_STRING.type: {
       auto asString = ref.as<StringObjRef>();
       // todo: escapes and multiline string literal if this has illegal chars.
-      std::print(str, "string(\"{}\")", asString->data);
+      base->printType(OP_STRING);
+      std::print(str, "(\"{}\")", asString->data);
       break;
     }
     case OP_FUNC.type: {
       auto asFunc = ref.as<FunctionRef>();
-      std::print(str, "func(\"{}\")", asFunc->name);
+      base->printType(OP_FUNC);
+      std::print(str, "(\"{}\")", asFunc->name);
       break;
     }
 

@@ -57,7 +57,7 @@ public:
     switch (ref.getTyID()) {
     case HW_WIRE.type: {
       WireRef asWire = ref.as<WireRef>();
-      str << "wire";
+      base->printType(HW_WIRE);
       if (asWire->numBits.isReg() && base->ctx) {
         str << "(";
         base->printRefOrUse(base->ctx->resolve(asWire->numBits.getReg()));
@@ -68,12 +68,13 @@ public:
     }
     case HW_MODULE.type: {
       ModuleRef asModule = ref.as<ModuleRef>();
-      base->str << "module(\"" << asModule->name << "\")";
+      base->printType(HW_MODULE);
+      base->str << "(\"" << asModule->name << "\")";
       break;
     }
     case HW_REGISTER.type: {
       RegisterRef asReg = ref.as<RegisterRef>();
-      str << "register";
+      base->printType(HW_REGISTER);
       auto type =
           base->ctx ? base->ctx->getCtx<HWDialectContext>().regTypeInfo.getType(
                           *base->ctx, asReg)
@@ -138,11 +139,11 @@ public:
     }
     case HW_PROCESS.type: {
       // ProcessRef asProc = ref.as<ProcessRef>();
-      str << "process";
+      base->printType(HW_PROCESS);
       break;
     }
     case HW_TRIGGER.type: {
-      str << "trigger";
+      base->printType(HW_TRIGGER);
       auto asTrigger = ref.as<TriggerRef>();
       if (asTrigger->size() != 0) {
         str << "(";
@@ -159,7 +160,8 @@ public:
     }
     case HW_MEM_PORT.type: {
       auto asPort = ref.as<MemoryPortRef>();
-      str << "mem_port(";
+      base->printType(HW_MEM_PORT);
+      str << "(";
       str << asPort->delay;
 
       for (auto &meta : asPort->writeForwardMeta) {
@@ -171,7 +173,8 @@ public:
     }
     case HW_STDCELL_INFO.type: {
       auto asInfo = ref.as<StdCellInfoRef>();
-      str << "stdcell_info(";
+      base->printType(HW_STDCELL_INFO);
+      str << "(";
 
       auto list = mk_tuple(FOR_STDCELL_INFO_ELEMENTS(EXPAND_MEMBERS));
       auto names = std::to_array({FOR_STDCELL_INFO_ELEMENTS(EXPAND_NAMES)});

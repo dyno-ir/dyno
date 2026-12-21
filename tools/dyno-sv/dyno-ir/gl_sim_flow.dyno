@@ -1,3 +1,8 @@
+using core
+using op
+using hw
+using meta
+
 PARSE_DYNO_PASS map("path": "post_lower_cfg.dyno", "newModulesActive": "1")
 PARSE_DYNO_PASS map("path": "tools/dyno-opt/dyno-ir/xilinx/flipflops.dyno" /*"tools/dyno-opt/dyno-ir/sky130_fd_sc_hd.dyno"*/, "newModulesActive": "0")
 // load memories

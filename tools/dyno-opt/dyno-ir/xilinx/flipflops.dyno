@@ -1,3 +1,7 @@
+using core
+using op
+using hw
+
 STDCELL_DEF %FDCE:module("FDCE"), %b2:block {
   PARAM_REGISTER_DEF %init:register(1, "INIT")
   INPUT_REGISTER_DEF %r2:register(1, "C", type.base(logic))

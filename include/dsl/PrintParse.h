@@ -20,7 +20,7 @@ public:
     switch (ref.getTyID()) {
     case DSL_INT.type:
     case DSL_UINT.type:
-      base->printTypeDefault(ref);
+      base->printType(ref);
       base->str << "(" << ref.as<DSLIntRef>().getNumBits() << ")";
       return true;
     case DSL_TYVAR.type: {
@@ -28,34 +28,34 @@ public:
         auto [found, name] = base->introduceNameFor(ref);
         base->str << '%' << name.str() << ':';
       }
-      base->printTypeDefault(ref);
+      base->printType(ref);
       return true;
     }
     case DSL_BUILTIN.type:
-      base->printTypeDefault(ref);
+      base->printType(ref);
       base->str << "(" << ref.as<DSLBuiltinRef>().getName() << ")";
       return true;
     case DSL_BUILTIN_TY.type:
-      base->printTypeDefault(ref);
+      base->printType(ref);
       base->str << "(" << ref.as<DSLBuiltinTyRef>().getName() << ")";
       return true;
     case DSL_IROPC.type:
-      base->printTypeDefault(ref);
+      base->printType(ref);
       base->str << "(";
-      base->printOpcodeDefault(ref.as<DSLIROpcRef>().getOpc());
+      base->printOpcode(ref.as<DSLIROpcRef>().getOpc());
       base->str << ")";
       return true;
     case DSL_IRTY.type:
-      base->printTypeDefault(ref);
+      base->printType(ref);
       base->str << "(";
-      base->printTypeDefault(ref.as<DSLIRTyRef>().getTy());
+      base->printType(ref.as<DSLIRTyRef>().getTy());
       base->str << ")";
       return true;
     case DSL_VAL.type: {
       auto ty = ref.as<DSLValRef>()->getTy();
       if (!ty)
         return false;
-      base->printTypeDefault(ref);
+      base->printType(ref);
       base->str << "(";
       base->printRefOrUse(ty);
       base->str << ")";

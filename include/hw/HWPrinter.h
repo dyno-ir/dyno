@@ -28,6 +28,7 @@ template <typename Derived> class HWPrinterImpl {
 
 protected:
   void printCtx(Context &ctx, bool printStdCells = false) {
+    self().printUsings();
     for (auto func : ctx.template getStore<Function>()) {
       // only dump top level funcs manually
       if (ctx.getCFG().contains(func.iref()))
@@ -67,12 +68,14 @@ class HWPrinter
 
 public:
   HWPrinter(std::ostream &str) : PrinterWrapper(str) {
-    setDefaultDialects({DialectID{DIALECT_CORE}, DialectID{DIALECT_OP},
-                        DialectID{DIALECT_HW}});
+    addUsing(DIALECT_CORE);
+    addUsing(DIALECT_OP);
+    addUsing(DIALECT_HW);
   }
   HWPrinter() : PrinterWrapper(OStreamWrapper{}) {
-    setDefaultDialects({DialectID{DIALECT_CORE}, DialectID{DIALECT_OP},
-                        DialectID{DIALECT_HW}});
+    addUsing(DIALECT_CORE);
+    addUsing(DIALECT_OP);
+    addUsing(DIALECT_HW);
   }
 
   [[nodiscard]] auto bindCtx(Context &ctx) {
@@ -121,12 +124,16 @@ class HWCtxPrinter
 public:
   HWCtxPrinter(Context &ctx, std::ostream &str)
       : ContextPrinterWrapper(ctx, str) {
-    setDefaultDialects({DIALECT_CORE, DIALECT_OP, DIALECT_HW});
+    addUsing(DIALECT_CORE);
+    addUsing(DIALECT_OP);
+    addUsing(DIALECT_HW);
     sourceLocInfo.set(&ctx.getCtx<CoreDialectContext>().instrSourceLocInfo);
     regNames().set(&ctx.getCtx<HWDialectContext>().regNameInfo);
   }
   HWCtxPrinter(Context &ctx) : ContextPrinterWrapper(ctx, OStreamWrapper{}) {
-    setDefaultDialects({DIALECT_CORE, DIALECT_OP, DIALECT_HW});
+    addUsing(DIALECT_CORE);
+    addUsing(DIALECT_OP);
+    addUsing(DIALECT_HW);
     sourceLocInfo.set(&ctx.getCtx<CoreDialectContext>().instrSourceLocInfo);
     regNames().set(&ctx.getCtx<HWDialectContext>().regNameInfo);
   }

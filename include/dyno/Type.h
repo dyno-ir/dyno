@@ -48,6 +48,10 @@ public:
     return (dialect.num << bit_mask_sz<TyID::num_t> | type.num);
   }
   constexpr uint16_t raw() const { return uint16_t(*this); }
+  constexpr uint16_t rawMasked() const {
+    return uint16_t(dialect.num << bit_mask_sz<TyID::num_t> |
+                    getMaskedTypeID());
+  }
   constexpr uint16_t operator*() const { return raw(); }
 
   constexpr friend auto operator<=>(DialectType lhs, DialectType rhs) {

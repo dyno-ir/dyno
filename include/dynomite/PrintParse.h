@@ -44,7 +44,7 @@ public:
         base->printRefOrUse(var, true);
         return true;
       }
-      base->printTypeDefault(DMT_INV);
+      base->printType(DMT_INV);
       base->str << "(";
       base->printRefOrUse(var.nonNegated(), true);
       base->str << ")";
@@ -56,7 +56,7 @@ public:
       auto &store = base->ctx->getStore<SATClause>();
       auto scope = store.bind();
       SATClauseRef clause = ref.as<SATClauseRef>();
-      base->printTypeDefault(ref);
+      base->printType(ref);
       base->str << "(";
       for (auto [i, lit] : Range{clause.begin(), clause.end()}.enumerate()) {
         if (i != 0)

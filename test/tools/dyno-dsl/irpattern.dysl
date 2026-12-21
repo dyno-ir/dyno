@@ -14,7 +14,7 @@ let repeatOnce = m: ir_match { hw.REPEAT %out, %in } ->
 
 let notThroughRepeat = m: ir_match {
   hw.REPEAT %tmp, %in
-  op.NOT %out, %tmp:wire
+  op.NOT %out, %tmp:hw.wire
 } -> {
   let x = wireLike(m.in);
   ir_emit {
@@ -23,17 +23,17 @@ let notThroughRepeat = m: ir_match {
   }
 };
 
-let xorOnes = m: ir_match { op.XOR %out, %in, %ones:constant } ->
+let xorOnes = m: ir_match { op.XOR %out, %in, %ones:core.constant } ->
   if isAllOnes(m.ones) { ir_emit { op.NOT def(%m.out), %m.in } } else { ir_reject };
 
-let subConstant = m: ir_match { op.SUB %out, %lhs, %rhs:constant } -> {
+let subConstant = m: ir_match { op.SUB %out, %lhs, %rhs:core.constant } -> {
   let negated = constNegate(m.rhs);
   ir_emit { op.ADD def(%m.out), %m.lhs, %negated }
 };
 
 let SubIntoAdd = ir_match {
   op.SUB def(%diff), %lhs, %rhs
-  op.ADD def(%sum), %diff:wire / %others:.*
+  op.ADD def(%sum), %diff:hw.wire / %others:.*
 };
 
 let subIntoAdd: (SubIntoAdd -> ir_update) = m -> {
@@ -45,16 +45,16 @@ let subIntoAdd: (SubIntoAdd -> ir_update) = m -> {
   }
 };
 
-let bitNotZero = m: ir_match { op.ICMP_NE def(%out), %bit:wire(1), #1'b0 } -> m.out.replace(m.bit);
+let bitNotZero = m: ir_match { op.ICMP_NE def(%out), %bit:hw.wire(1), #1'b0 } -> m.out.replace(m.bit);
 
-let bitEqual = m: ir_match { op.ICMP_EQ def(%out), %a:wire(1), %b:wire(1) } -> ir_emit {
-  op.XOR def(%diff:wire(1)), %m.a, %m.b
+let bitEqual = m: ir_match { op.ICMP_EQ def(%out), %a:hw.wire(1), %b:hw.wire(1) } -> ir_emit {
+  op.XOR def(%diff:hw.wire(1)), %m.a, %m.b
   op.NOT def(%m.out), %diff
 };
 
 let andAbsorbsOr = m: ir_match {
   op.OR def(%either), %a / .*
-  op.AND def(%out), %a / %either:wire / %rest:.*
+  op.AND def(%out), %a / %either:hw.wire / %rest:.*
 } -> ir_emit { op.AND def(%m.out), %m.a, %m.rest };
 
 let storeWithoutIndex = m: ir_match { %opc:hw.STORE | hw.STORE_DEFER use(%val, %reg, #0) } ->
@@ -70,7 +70,7 @@ let mergeSplices = m: ir_match {
 
 truncOfExtend = m: ir_match {
   %opc:op.ZEXT | op.SEXT | op.ANYEXT def(%ext), %x
-  op.TRUNC def(%out), %ext:wire
+  op.TRUNC def(%out), %ext:hw.wire
 } -> {
   if narrower m.out m.x {
     ir_emit { op.TRUNC def(%m.out), %m.x }

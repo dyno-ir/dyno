@@ -1,3 +1,7 @@
+using core
+using op
+using hw
+
 meta.LOWER_TSEITIN_PASS
 meta.SAT_SOLVER_PASS
 dmt.SAT_DEF :block {

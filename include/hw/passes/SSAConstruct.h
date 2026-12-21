@@ -452,7 +452,7 @@ public:
 
         for (auto frag : state.get().frags) {
           dbgs() << "[" << frag.dstAddr << "+:" << frag.len << "] = ";
-          print.printTypeDefault(frag.ref);
+          print.printType(frag.ref);
           dbgs() << "[" << frag.ref.getObjID() << "]";
           if (frag.untouched)
             dbgs() << " (untouched)";

@@ -1,3 +1,7 @@
+using core
+using op
+using hw
+
 EXPORT :symbol("flow_earlyCanonFlow"),                %earlyCanonFlow                :?func
 EXPORT :symbol("flow_synthCanonicalize"),             %synthCanonicalize             :?func
 EXPORT :symbol("flow_synthEarlyOpt"),                 %synthEarlyOpt                 :?func

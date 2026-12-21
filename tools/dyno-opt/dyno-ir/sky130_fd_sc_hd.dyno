@@ -1,3 +1,7 @@
+using core
+using op
+using hw
+
 STDCELL_DEF %sky130_fd_sc_hd__a2111o_1:module("sky130_fd_sc_hd__a2111o_1"), %b0:block, %0:stdcell_info("area": 11) {
   INPUT_REGISTER_DEF %r0:register(1, "A1")
   INPUT_REGISTER_DEF %r1:register(1, "A2")

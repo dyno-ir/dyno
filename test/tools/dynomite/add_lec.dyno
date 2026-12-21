@@ -1,3 +1,7 @@
+using core
+using op
+using hw
+
 meta.LOWER_OPS_PASS
 meta.INST_COMBINE_PASS
   map("fuseCommutative": "0", "removeAssumes": "1", "boolExprSimplify": "0",

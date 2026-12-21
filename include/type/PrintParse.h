@@ -57,7 +57,8 @@ public:
       return;
     }
 
-    os << "struct(";
+    base->printType(TYPE_STRUCT);
+    os << "(";
     base->indentPrint.addIndent();
     base->indentPrint.printNewLineIndent();
     for (auto [back, elem] : Range{structT->elemns}.mark_back()) {
@@ -83,7 +84,8 @@ public:
       return;
     }
 
-    os << "enum(";
+    base->printType(TYPE_ENUM);
+    os << "(";
     printTypeNested(enumT->underlying);
     os << ",";
     base->indentPrint.addIndent();
@@ -132,12 +134,14 @@ public:
     case TypeDialectTypeID::BASE:
       // we don't want to clutter base/array when nested, but need dyno
       // type when top level for disambiguation.
-      os << "type.base(";
+      base->printType(TYPE_BASE);
+      os << "(";
       printBaseType(type.as<BaseTypeRef>());
       os << ")";
       break;
     case TypeDialectTypeID::ARRAY:
-      os << "array(";
+      base->printType(TYPE_ARRAY);
+      os << "(";
       printArrayType(type.as<ArrayTypeRef>());
       os << ")";
       break;

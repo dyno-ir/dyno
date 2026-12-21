@@ -1,3 +1,8 @@
+using core
+using op
+using hw
+using type
+
 STDCELL_DEF %RAM32X1D:module("RAM32X1D"), %b0:block {
   INPUT_REGISTER_DEF %r0:register(1, "clk", type.base(logic))
   INPUT_REGISTER_DEF %r1:register(5, "addra", array(logic[#32'd5]))

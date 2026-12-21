@@ -15,7 +15,7 @@ template <typename SymbolT> class SymbolResolver {
 
 public:
   void registerOpcodes(DynoLexer &lexer, DialectID dialectID);
-  void registerTypes(DynoLexer &lexer, TyID dialectID);
+  void registerTypes(DynoLexer &lexer, DialectID dialectID);
 
   Optional<SymbolT> resolve(unsigned ident) {
     auto &val = lut.find(ident);
@@ -100,18 +100,19 @@ public:
     kw_ir_emit,
     kw_ir_reject,
     kw_cpp_macro,
+    kw_using,
 
     _kw_end,
     _kw_size = _kw_end - _kw_start - 1
   };
 
   constexpr static std::array<StringRef, _kw_size> Keywords = {
-      "let",       "if",        "else",       "for",      "struct",   "enum",
-      "fn",        "while",     "return",     "typeof",   "int",      "uint",
-      "int8",      "int16",     "int32",      "int64",    "uint8",    "uint16",
-      "uint32",    "uint64",    "bool",       "string",   "typename", "ir_ref",
-      "ir_opcode", "ir_update", "ir_pattern", "true",     "false",    "auto",
-      "ir_match",  "ir_emit",   "ir_reject",  "cpp_macro"};
+      "let",       "if",        "else",       "for",       "struct",   "enum",
+      "fn",        "while",     "return",     "typeof",    "int",      "uint",
+      "int8",      "int16",     "int32",      "int64",     "uint8",    "uint16",
+      "uint32",    "uint64",    "bool",       "string",    "typename", "ir_ref",
+      "ir_opcode", "ir_update", "ir_pattern", "true",      "false",    "auto",
+      "ir_match",  "ir_emit",   "ir_reject",  "cpp_macro", "using"};
   constexpr static std::array<StringRef, _op_size> Operators = {
       ".",  ":",  ",",  "[",  "]",  "?", "#", "(",  ")", "{",
       "}",  ";",  "->", "==", "+:", "+", "-", "*",  "&", "|",
@@ -128,10 +129,8 @@ public:
 
   VectorLUT<uint8_t> dialectLUT;
 
-  // these are used for unqualified names. Conflicting names are not resolvable
-  // without explicit qualification ()
-  SymbolResolver<DialectOpcode> genericOpcResolver;
-  SymbolResolver<DialectType> genericTypeResolver;
+  SymbolResolver<DialectOpcode> usingOpcResolver;
+  SymbolResolver<DialectType> usingTyResolver;
 
   // these are used with qualified names.
   Interfaces<MAX_NUM_DIALECTS, SymbolResolver<DialectType>,
@@ -144,8 +143,6 @@ public:
         continue;
       auto id = DialectID{DialectID::num_t(dialectIdx)};
       dialectLUT.insert(GetIdentIdx(dialect->name), dialectIdx);
-      genericOpcResolver.registerOpcodes(*this, id);
-      genericTypeResolver.registerTypes(*this, id);
       auto &specificOpc =
           dialectResolvers.getVal<SymbolResolver<DialectOpcode>>(dialectIdx);
       specificOpc.registerOpcodes(*this, id);
@@ -162,6 +159,11 @@ public:
     this->config.numericParseType = Lexer::Config::NumericParseType::DYNO;
   }
 
+  void addUsing(DialectID dialect) {
+    usingOpcResolver.registerOpcodes(*this, dialect);
+    usingTyResolver.registerTypes(*this, dialect);
+  }
+
   Result<DialectID, ParseError> popExpectDialect() {
     if (auto dialect = tryPopDialect())
       return *dialect;
@@ -169,23 +171,23 @@ public:
   }
 
   Result<DialectOpcode, ParseError> popExpectOpcode() {
-    return popExpectSymbol(genericOpcResolver, "expected dyno opcode");
+    return popExpectSymbol(usingOpcResolver, "expected dyno opcode");
   }
 
   Result<DialectType, ParseError> popExpectType() {
-    return popExpectSymbol(genericTypeResolver, "expcted dyno type");
+    return popExpectSymbol(usingTyResolver, "expcted dyno type");
   }
 
   Result<DialectOpcode, ParseError> peekExpectOpcode() {
     auto state = getState();
-    DYNO_EXPECT(opc, popExpectOpcode());
+    auto opc = popExpectOpcode();
     restoreState(state);
     return opc;
   }
 
   Result<DialectType, ParseError> peekExpectType() {
     auto state = getState();
-    DYNO_EXPECT(type, popExpectType());
+    auto type = popExpectType();
     restoreState(state);
     return type;
   }
@@ -202,42 +204,32 @@ private:
     return DialectID{entry.value()};
   }
 
-  template <typename T> Optional<T> tryPopQualified() {
-    auto state = getState();
-    auto dialect = tryPopDialect();
-    if (!dialect)
-      return nullopt;
-    if (!popIf(op_dot)) {
-      restoreState(state);
-      return nullopt;
-    }
-    Token ident = Peek();
-    auto &resolver = dialectResolvers.getVal<SymbolResolver<T>>(dialect->num);
-    auto entry =
-        isIdentLike(ident) ? resolver.resolve(ident.ident.idx) : nullopt;
-    if (!entry) {
-      restoreState(state);
-      return nullopt;
-    }
-    Pop();
-    return *entry;
-  }
-
   template <typename T>
-  Result<T, ParseError> popExpectSymbol(SymbolResolver<T> &generic,
+  Result<T, ParseError> popExpectSymbol(SymbolResolver<T> &unqualified,
                                         const char *error) {
-    if (auto qualified = tryPopQualified<T>())
-      return *qualified;
     Token ident = Peek();
     auto entry =
-        isIdentLike(ident) ? generic.resolve(ident.ident.idx) : nullopt;
-    if (!entry)
+        isIdentLike(ident) ? unqualified.resolve(ident.ident.idx) : nullopt;
+    auto dialect = tryPopDialect();
+    if (!dialect) {
+      if (!entry)
+        return {makeErrorOnPeekToken(error)};
+      Pop();
+      return *entry;
+    }
+    if (!popIf(op_dot)) {
+      if (!entry)
+        return {makeErrorOnPeekToken("expected '.' after dialect name")};
+      return *entry;
+    }
+    Token name = Peek();
+    auto &resolver = dialectResolvers.getVal<SymbolResolver<T>>(dialect->num);
+    auto qualified =
+        isIdentLike(name) ? resolver.resolve(name.ident.idx) : nullopt;
+    if (!qualified)
       return {makeErrorOnPeekToken(error)};
-    if (entry->getDialectID() == DialectID::invalid())
-      return {
-          makeErrorOnPeekToken("ambiguous name, qualify it with a dialect")};
     Pop();
-    return *entry;
+    return *qualified;
   }
 };
 
@@ -247,31 +239,22 @@ inline void SymbolResolver<T>::registerOpcodes(DynoLexer &lexer,
   auto dialectIdx = dialectID.num;
   auto opcodes = lexer.infos.opcodeInfoArr[dialectIdx];
   for (auto [opcodeIdx, opcode] : Range{opcodes}.enumerate()) {
-    auto identIdx = lexer.GetIdentIdx(opcode.name);
-    auto &entry = lut.find(identIdx);
-    if (entry) {
-      entry = DialectOpcode{DialectID::invalid(), OpcodeID::invalid() - 1};
-    } else {
-      entry = DialectOpcode{DialectID::num_t(dialectIdx),
-                            OpcodeID::num_t(opcodeIdx)};
-    }
+    lut.insertOrAssign(lexer.GetIdentIdx(opcode.name),
+                       DialectOpcode{DialectID::num_t(dialectIdx),
+                                     OpcodeID::num_t(opcodeIdx)});
   }
 }
 
 template <typename T>
-inline void SymbolResolver<T>::registerTypes(DynoLexer &lexer, TyID dialectID) {
+inline void SymbolResolver<T>::registerTypes(DynoLexer &lexer,
+                                             DialectID dialectID) {
   auto dialectIdx = dialectID.num;
   auto types = lexer.infos.typeInfoArr[dialectIdx];
   for (auto [typeIdx, type] : Range{types}.enumerate()) {
     TyID tyId{TyID::num_t(typeIdx | (type.isDefUse() ? TY_DEF_USE_START : 0))};
 
-    auto identIdx = lexer.GetIdentIdx(type.name);
-    auto &entry = lut.find(identIdx);
-    if (entry) {
-      entry = DialectType{DialectID::invalid(), TyID::invalid() - 1};
-    } else {
-      entry = DialectType{DialectID::num_t(dialectIdx), tyId};
-    }
+    lut.insertOrAssign(lexer.GetIdentIdx(type.name),
+                       DialectType{DialectID::num_t(dialectIdx), tyId});
   }
 }
 }; // namespace dyno

@@ -15,6 +15,7 @@
 #include "support/RTTI.h"
 #include "support/TempBind.h"
 #include "support/Tuple.h"
+#include "support/TwoLevelSet.h"
 #include "support/Utility.h"
 #include <array>
 #include <bit>
@@ -130,7 +131,39 @@ private:
   DenseMap<DynObjRef, IntroducedName> introduced;
   uint32_t numericNameCnt = 0;
 
-  UnsizedBitSet<SmallVec<uint64_t, 2>> isDefault = (MAX_NUM_DIALECTS);
+  UnsizedBitSet<SmallVec<uint64_t, 2>> usingDialectMap = (MAX_NUM_DIALECTS);
+  SmallVec<DialectID, 4> usingDialects;
+  DenseSet<uint32_t> shadowedOpcs;
+  DenseSet<uint16_t> shadowedTys;
+
+  template <typename Info, typename Key, typename MakeKey>
+  void shadowNames(Interface<Info> infoI, DenseSet<Key> &shadowed,
+                   MakeKey makeKey) {
+    shadowed.clear();
+    TwoLevelMap<StringRef, Key> owners;
+    for (auto dialect : usingDialects) {
+      for (auto [i, info] : Range{infoI[dialect]}.enumerate()) {
+        if (info.name.empty())
+          continue;
+        Key key = makeKey(dialect, i);
+        auto [found, it] =
+            owners.findOrInsert(StringRef{info.name}, [&] { return key; });
+        if (!found)
+          continue;
+        shadowed.insert(it.val());
+        it.val() = key;
+      }
+    }
+  }
+
+  bool needsQualifier(DialectType type) {
+    return !usingDialectMap[type.getDialectID()] ||
+           shadowedTys.contains(type.rawMasked());
+  }
+  bool needsQualifier(DialectOpcode opc) {
+    return !usingDialectMap[opc.getDialectID()] ||
+           shadowedOpcs.contains(opc.raw());
+  }
 
 protected:
   TempBindPtr<SourceLocInfo<Instr>>
@@ -166,35 +199,45 @@ public:
               Interface<OpcodeInfo> opcodeI)
       : indentPrint(), dialectI(dialectI), tyI(tyI), opcodeI(opcodeI), str() {}
 
-  void printTypeDefault(DynObjRef ref) {
-    if (!isDefault[ref.getDialectID()]) {
-      str << dialectI[ref].name << ".";
-    }
-    str << tyI[ref].name;
+  void printDialectDot(DialectType type) {
+    if (needsQualifier(type))
+      str << dialectI[type.getDialectID()]->name << '.';
   }
-  void printTypeDefault(DialectType type) {
-    if (!isDefault[type.getDialectID()]) {
-      str << dialectI[type.getDialectID()]->name << ".";
-    }
+  void printDialectDot(DialectOpcode opc) {
+    if (needsQualifier(opc))
+      str << dialectI[opc.getDialectID()]->name << '.';
+  }
+
+  void printType(DialectType type) {
+    printDialectDot(type);
     str << tyI[type].name;
   }
+  void printType(DynObjRef ref) { printType(ref.getType()); }
 
-  void printOpcodeDefault(InstrRef ref) {
-    if (!isDefault[ref.getDialect()]) {
-      str << dialectI[ref.getDialect()]->name << ".";
-    }
-    str << opcodeI[ref].name;
-  }
-  void printOpcodeDefault(DialectOpcode opc) {
-    if (!isDefault[opc.getDialectID()]) {
-      str << dialectI[opc.getDialectID()]->name << ".";
-    }
+  void printOpcode(DialectOpcode opc) {
+    printDialectDot(opc);
     str << opcodeI[opc.getDialectID()][opc.getOpcodeID()].name;
   }
+  void printOpcode(InstrRef ref) { printOpcode(ref.getDialectOpcode()); }
 
-  void setDefaultDialects(std::initializer_list<DialectID> dialects) {
-    for (auto dial : dialects)
-      isDefault[dial] = 1;
+  void addUsing(DialectID dialect) {
+    if (auto it = Range{usingDialects}.find(dialect); it != usingDialects.end())
+      usingDialects.erase(it);
+    usingDialects.push_back(dialect);
+    usingDialectMap[dialect] = 1;
+    shadowNames(opcodeI, shadowedOpcs, [](DialectID dialect, size_t idx) {
+      return DialectOpcode{dialect.num, OpcodeID::num_t(idx)}.raw();
+    });
+    shadowNames(tyI, shadowedTys, [](DialectID dialect, size_t idx) {
+      return DialectType{dialect.num, TyID::num_t(idx)}.raw();
+    });
+  }
+
+  ArrayRef<DialectID> getUsings() { return usingDialects; }
+
+  void printUsings() {
+    for (auto dialect : usingDialects)
+      str << "using " << dialectI[dialect]->name << '\n';
   }
 
   void printDefOrUse(FatDynObjRef<> ref, bool didIntroduce) {
@@ -202,7 +245,7 @@ public:
       if (func(ref, didIntroduce))
         return;
     }
-    printTypeDefault(ref);
+    printType(ref);
   }
 
   void printCustom(FatDynObjRef<> ref) {
@@ -319,7 +362,7 @@ public:
                   bool expandBlocks = true) {
     if (instrPrefixHook)
       instrPrefixHook(instr);
-    printOpcodeDefault(instr);
+    printOpcode(instr);
     str << ' ';
 
     for (size_t i = 0; i < instr.getNumOperands(); i++) {
@@ -364,7 +407,7 @@ public:
     auto backup = str;
     indentPrint.str = os;
     str = os;
-    printOpcodeDefault(opc);
+    printOpcode(opc);
     indentPrint.str = backup;
     str = backup;
   }
@@ -472,12 +515,12 @@ public:
     }
     case CORE_SYMBOL.type: {
       auto asSymb = ref.as<SymbolRef>();
-      base.str << "symbol";
+      base.printType(CORE_SYMBOL);
       if (!didIntroduce || asSymb->type) {
         std::print(base.str, "(\"{}\"", asSymb->name);
         if (asSymb->type) {
           std::print(base.str, ", ");
-          base.printTypeDefault(*asSymb->type);
+          base.printType(*asSymb->type);
         }
         std::print(base.str, ")");
       }

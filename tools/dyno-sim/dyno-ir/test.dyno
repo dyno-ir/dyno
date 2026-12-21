@@ -1,3 +1,7 @@
+using core
+using op
+using hw
+
 
 
 MODULE_DEF %my_module:module("Test"), %body:block {

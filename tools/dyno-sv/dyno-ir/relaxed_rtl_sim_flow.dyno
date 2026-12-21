@@ -1,3 +1,8 @@
+using core
+using op
+using hw
+using meta
+
 meta.FUNCTION_INLINE_PASS
 meta.EVAL_INIT_PROCS_PASS
 meta.REMOVE_INIT_PROCS_PASS

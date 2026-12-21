@@ -276,8 +276,22 @@ protected:
     return instr;
   }
 
+  Result<void, ParseError> parseUsing() {
+    DYNO_EXPECT(lexer->popExpect(DynoLexer::kw_using));
+    DYNO_EXPECT(dialect, lexer->popExpectDialect());
+    lexer->addUsing(dialect);
+    return {};
+  }
+
   bool parseInstrs(auto &&onInstr) {
     while (!lexer->peekIs(Token::NONE)) {
+      if (lexer->peekIs(DynoLexer::kw_using)) {
+        if (auto res = parseUsing(); !res) {
+          lexer->printError(res.error());
+          return false;
+        }
+        continue;
+      }
       auto instr = parseInstr();
       if (!instr) {
         lexer->printError(instr.error());

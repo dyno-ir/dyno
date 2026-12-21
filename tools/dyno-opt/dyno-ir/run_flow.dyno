@@ -1,3 +1,7 @@
+using core
+using op
+using hw
+
 // simply call the external symbols
 CALL symbol("flow_completeFlow_generic")
 
