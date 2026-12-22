@@ -98,13 +98,6 @@ class BLIF_Parser {
 public:
   BLIF_Parser(Context &ctx, StringRef raw) : ctx(ctx), raw(raw) {}
 
-  /*
-    Imports techmapped BLIF. Each gate turns into a standard cell instance.
-    Using instances implies we're using dyno Registers to communicate between
-    instances, which gets weird at times. Alternative would be creating a new
-    type of instance that uses wires and lives inside the processes. Also not
-    and ideal solution though.
-  */
   void parse(LogicGraphRef graphObj) {
     std::string_view line;
     TwoLevelMap<SSOStringRef, HWValue> names;

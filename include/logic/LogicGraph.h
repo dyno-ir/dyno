@@ -156,6 +156,7 @@ public:
     ctx.registerDialect(core);
     ctx.registerDialect(op);
     ctx.registerDialect(logic);
+    core.cfg.numbering.emplace(0);
     instrs().destroyHooks.emplace_back(
         [this](InstrRef instr) { dedupeMap.erase(instr); });
     blockRef = core.createBlock();
@@ -169,6 +170,7 @@ public:
     ctx.registerDialect(core);
     ctx.registerDialect(op);
     ctx.registerDialect(logic);
+    core.cfg.numbering.emplace(0);
     instrs().destroyHooks.emplace_back(
         [this](InstrRef instr) { dedupeMap.erase(instr); });
 

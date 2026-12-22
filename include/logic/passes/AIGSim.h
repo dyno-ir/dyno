@@ -30,8 +30,9 @@ public:
   word_t runGate(LogicBitRef node) {
     assert(node.isGate());
     auto def = node.defI();
-    word_t res = getState(def.other(0).as<LogicBitRef>()) &
-                 getState(def.other(1).as<LogicBitRef>());
+    word_t res = ~word_t{0};
+    for (auto op : def.others())
+      res &= getState(op.as<LogicBitRef>());
     setState(node, res);
     return res;
   }

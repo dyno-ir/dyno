@@ -1,4 +1,5 @@
 #include "logic/LogicContext.h"
+#include "logic/passes/LogicDialectPasses.h"
 #include "dyno/Context.h"
 #include "dyno/DialectInfo.h"
 #include "dyno/Lexer.h"
