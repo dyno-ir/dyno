@@ -11,10 +11,32 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
 
   add_compile_options(-Wall -Wextra -Wno-unused-variable -Wno-unused-parameter -Wno-unused-function -fno-rtti -Wno-invalid-offsetof)
 
-  add_compile_definitions($<$<CONFIG:Debug>:DYNO_ENABLE_DEBUG=1>)
-  add_compile_definitions($<$<CONFIG:RelWithDebInfo>:DYNO_ENABLE_DEBUG=1>)
+  if(DEFINED DYNO_ENABLE_DEBUG)
+    add_compile_definitions(DYNO_ENABLE_DEBUG=$<BOOL:${DYNO_ENABLE_DEBUG}>)
+  else()
+    add_compile_definitions(DYNO_ENABLE_DEBUG=$<CONFIG:Debug,RelWithDebInfo>)
+  endif()
   add_compile_options($<$<CONFIG:Debug>:-fsanitize=address>)
   add_link_options($<$<CONFIG:Debug>:-fsanitize=address>)
+
+  option(DYNO_ENABLE_TIMER "Enable DYNO_TIMER profiling" OFF)
+  if(DYNO_ENABLE_TIMER)
+    add_compile_definitions(DYNO_ENABLE_TIMER=1)
+  endif()
+
+  if(DEFINED DYNO_ENABLE_ASSERT)
+    add_compile_options($<IF:$<BOOL:${DYNO_ENABLE_ASSERT}>,-UNDEBUG,-DNDEBUG>)
+  endif()
+
+  option(DYNO_ENABLE_SYMBOLS "Emit debug symbols" OFF)
+  if(DYNO_ENABLE_SYMBOLS)
+    add_compile_options(-g)
+  endif()
+
+  option(DYNO_ENABLE_FRAME_POINTER "Keep frame pointers" OFF)
+  if(DYNO_ENABLE_FRAME_POINTER)
+    add_compile_options(-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer)
+  endif()
 
   if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     file(CREATE_LINK

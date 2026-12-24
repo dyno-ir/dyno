@@ -309,7 +309,7 @@ inline void InstrNumbering::insert(BlockRef_iterator_base it) {
   auto instr = *it;
   auto block = it.blockRef();
 
-  numbers.resize_safe(std::max(instr.getObjID() + 2, numbers.size()));
+  numbers.resize(std::max(instr.getObjID() + 2, numbers.size()));
   auto itO = BlockRef_iterator<true>(it);
   auto nextIt = std::next(itO);
 
@@ -346,7 +346,7 @@ inline void InstrNumbering::insert(BlockRef_iterator_base it) {
 }
 
 inline void InstrNumbering::replace(InstrRef oldI, InstrRef newI) {
-  numbers.resize_safe(std::max(newI.getObjID() + 2, numbers.size()));
+  numbers.resize(std::max(newI.getObjID() + 2, numbers.size()));
 
   assert(newI != nullref);
   numbers[newI.getObjID() + 1] = numbers[oldI.getObjID() + 1];

@@ -1199,12 +1199,11 @@ public:
       symb += std::countr_zero(rem);
       return;
     }
-    symb += (-symb) & (WordBits - 1);
-    do {
-      ++word;
-      if (word == wordsEnd)
-        return;
-    } while (!getWord());
+    symb = (symb | (WordBits - 1)) + 1;
+    for (++word; word != wordsEnd && !getWord(); ++word)
+      symb += WordBits;
+    if (word == wordsEnd)
+      return;
 
     symb += std::countr_zero(getWord());
 

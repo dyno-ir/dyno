@@ -16,16 +16,11 @@
 
 namespace dyno {
 
-template <typename T>
-using ArenaWordT =
-    std::conditional_t<alignof(T) <= alignof(uint32_t), uint32_t, uint64_t>;
+template <typename T> class ArenaObjStore;
 
-template <typename T, typename WordT = ArenaWordT<T>> class ArenaObjStore;
-
-template <typename T, typename WordT = ArenaWordT<T>>
-class ArenaObjRef : public ObjRef<T> {
+template <typename T> class ArenaObjRef : public ObjRef<T> {
 public:
-  using StoreT = ArenaObjStore<T, WordT>;
+  using StoreT = ArenaObjStore<T>;
   using ObjRef<T>::ObjRef;
 
   constexpr ArenaObjRef() = default;
@@ -46,8 +41,9 @@ public:
   }
 };
 
-template <typename T, typename WordT> class ArenaObjStore {
-  static_assert(std::is_unsigned_v<WordT>);
+template <typename T> class ArenaObjStore {
+  using WordT =
+      std::conditional_t<alignof(T) <= alignof(uint32_t), uint32_t, uint64_t>;
   static_assert(alignof(T) <= alignof(WordT));
   static_assert(std::is_trivially_copyable_v<T>);
 
@@ -61,7 +57,7 @@ template <typename T, typename WordT> class ArenaObjStore {
   ValidSetT valid;
   size_t numGarbageWords = 0;
   ArenaObjStore *outerStore = nullptr;
-  unsigned bindDepth = 0;
+  unsigned activeDepth = 0;
 
   static size_t getNumAllocWords(size_t numBytes) {
     return round_up_div(numBytes, sizeof(WordT));
@@ -85,7 +81,7 @@ template <typename T, typename WordT> class ArenaObjStore {
   ObjRef<T> allocate(size_t numBytes) {
     size_t offset = words.size();
     size_t newSize = offset + getNumAllocWords(numBytes);
-    assert(newSize < ObjID::invalid().num && "ArenaObjStore exhausted");
+    assert(newSize < ObjID::invalid().num && "ArenaObjStore full");
     words.resize(newSize);
     valid.ensureSymbsExp(newSize);
     valid.set(offset);
@@ -105,17 +101,17 @@ public:
   using Scope = RAIIToken<ArenaObjStore>;
 
   [[nodiscard]] Scope bind() {
-    if (bindDepth++ == 0) {
+    if (activeDepth++ == 0) {
       outerStore = activeStore;
       activeStore = this;
     }
-    assert(activeStore == this && "ArenaObjStore bound below another store");
+    assert(activeStore == this);
     return Scope{*this};
   }
 
   void unbind() {
-    assert(activeStore == this && bindDepth && "Unbalanced ArenaObjStore bind");
-    if (--bindDepth)
+    assert(activeStore == this && activeDepth);
+    if (--activeDepth)
       return;
     activeStore = outerStore;
     outerStore = nullptr;
@@ -161,7 +157,7 @@ public:
   }
 
   T *getPtr(ObjRef<T> ref) {
-    assert(exists(ref) && "Invalid ArenaObjStore ref");
+    assert(exists(ref) && "Invalid arena ref");
     return std::launder(getRawPtr(ref));
   }
 
@@ -201,6 +197,57 @@ public:
     words.clear();
     valid.clear();
     numGarbageWords = 0;
+  }
+};
+
+template <typename T> class ArenaObjVecRef : public ArenaObjRef<T> {
+  static constexpr uint32_t minCapacity = 4;
+
+  void grow() {
+    auto &store = ArenaObjRef<T>::StoreT::active();
+    ObjRef<T> newRef = store.create(*this ? 2 * capacity() : minCapacity);
+    if (*this) {
+      T &newObj = store[newRef];
+      std::uninitialized_copy(begin(), end(), newObj.begin());
+      newObj.setSize(size());
+      store.destroy(store.resolve(*this));
+    }
+    this->obj = newRef.getObjID();
+  }
+
+public:
+  using ArenaObjRef<T>::ArenaObjRef;
+  using elem_type = T::elem_type;
+  using iterator = elem_type *;
+
+  static_assert(std::is_trivially_copyable_v<elem_type>);
+
+  uint32_t size() const { return (*this)->size(); }
+  uint32_t capacity() const { return (*this)->capacity(); }
+  bool empty() const { return !size(); }
+
+  iterator begin() const { return (*this)->begin(); }
+  iterator end() const { return begin() + size(); }
+
+  elem_type &operator[](uint32_t i) const {
+    assert(i < size());
+    return begin()[i];
+  }
+
+  bool push_back(elem_type val) {
+    bool needsGrow = !*this || size() == capacity();
+    if (needsGrow) [[unlikely]]
+      grow();
+    T &obj = **this;
+    uint32_t oldSize = obj.size();
+    std::construct_at(obj.begin() + oldSize, val);
+    obj.setSize(oldSize + 1);
+    return needsGrow;
+  }
+
+  void downsize(uint32_t n) {
+    assert(n <= size());
+    (*this)->setSize(n);
   }
 };
 

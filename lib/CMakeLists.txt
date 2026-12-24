@@ -1,6 +1,7 @@
 add_library(coreSupport STATIC
     support/ErrorRecovery.cpp
     support/ANSITerminal.cpp
+    support/Timer.cpp
 )
 target_include_directories(coreSupport PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/../include

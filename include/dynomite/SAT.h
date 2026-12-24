@@ -3,7 +3,6 @@
 #include "dyno/ArenaObjStore.h"
 #include "dyno/Obj.h"
 #include "dynomite/IDs.h"
-#include "support/Debug.h"
 #include "support/ListVec.h"
 #include "support/Ranges.h"
 #include "support/SmallVec.h"
@@ -231,15 +230,50 @@ public:
   }
 };
 
-using SATWatches = SmallVec<SATWatch, 6>;
+class SATWatches : public TrailingObjArr<SATWatches, SATWatch> {
+  friend class TrailingObjArr;
+  uint32_t sz = 0;
+  uint32_t cap;
+
+public:
+  using elem_type = SATWatch;
+  using iterator = SATWatch *;
+
+  SATWatches(ObjRef<SATWatches>, size_t cap) : cap(cap) {}
+
+  iterator begin() { return trailing(); }
+  iterator end() { return trailing() + sz; }
+  uint32_t size() const { return sz; }
+  uint32_t capacity() const { return cap; }
+
+  void setSize(uint32_t n) {
+    assert(n <= cap);
+    sz = n;
+  }
+
+protected:
+  size_t getNumTrailing() { return cap; }
+};
+
+class SATWatchesRef : public ArenaObjVecRef<SATWatches> {
+public:
+  using ArenaObjVecRef::ArenaObjVecRef;
+};
+
+template <> struct ObjTraits<SATWatches> {
+  using FatRefT = SATWatchesRef;
+};
+
+using SATWatchesStore = ArenaObjStore<SATWatches>;
 
 class SATSolver {
   friend class SATVmtf;
   SATClauseStore clauses;
+  SATWatchesStore watchStore;
   uint32_t numVars = 0;
 
   Vec<int8_t> vals;
-  Vec<SATWatches> watches;
+  Vec<SATWatchesRef> watches;
   Vec<uint32_t> levels;
   Vec<SATReason> reasons;
   Vec<uint8_t> savedNeg;
@@ -315,8 +349,6 @@ public:
 
   uint32_t getNumVars() const { return numVars; }
   const SATStats &getStats() const { return stats; }
-
-  void dump();
 };
 
 } // namespace dyno

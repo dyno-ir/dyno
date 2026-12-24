@@ -49,6 +49,19 @@ public:
     return gate;
   }
 
+  SATSeqCounterIRef buildSeqCounter(uint32_t maxCount,
+                                    ArrayRef<SATVarRef> ins) {
+    SmallVec<SATVarRef, 32> outs;
+    for (size_t i = 0; i < maxCount * ins.size(); ++i)
+      outs.push_back(ctx.getStore<SATVar>().create());
+    return buildInstrRaw(
+               DMT_SEQ_COUNTER, ArrayRef<SATVarRef>{outs},
+               ArrayRef<FatDynObjRef<>>{ConstantRef{32, maxCount, 0, 0}},
+               ins.size())
+        .addRefs(ins)
+        .instr();
+  }
+
   SATAssumeIRef buildAssume(ArrayRef<SATVarRef> lits) {
     return buildInstrRaw(OP_ASSUME, ArrayRef<FatDynObjRef<>>{}, lits).instr();
   }

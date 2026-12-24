@@ -7,6 +7,7 @@
 #include "dynomite/DMTInstr.h"
 #include "logic/LogicGraph.h"
 #include "support/Bits.h"
+#include "support/Utility.h"
 
 namespace dyno {
 
@@ -51,6 +52,14 @@ class LowerTseitinPass : public Pass<LowerTseitinPass> {
       xorChunk.push_back(in);
     }
     encodeXORDirect(gate, xorChunk);
+  }
+
+  SATLit buildAND(ArrayRef<SATLit> ins) {
+    if (ins.size() == 1)
+      return ins.front();
+    SATLit gate = build.buildVar().getLit();
+    encodeAND(gate, ins);
+    return gate;
   }
 
   SATLit getNodeLit(LogicBitRef bit) {
@@ -98,39 +107,121 @@ class LowerTseitinPass : public Pass<LowerTseitinPass> {
   }
 
   void lowerGate(InstrRef gateInstr) {
-    bool isOR = gateInstr.isOpc(OP_OR);
     bool negateIns = gateInstr.isOpc(OP_OR, OP_NOT);
     ops.clear();
     for (SATVarRef var : gateInstr.others().as<SATVarRef>())
       ops.push_back(negateIns ? -var.getLit() : var.getLit());
     SATLit gate = build.buildMovedVarDef(gateInstr.def(0)).getLit();
-    if (gateInstr.isOpc(OP_XOR))
+    switch (*gateInstr.getDialectOpcode()) {
+    case *OP_XOR:
+    case *OP_ICMP_NE:
       encodeXOR(gate, ops);
-    else
-      encodeAND(isOR ? -gate : gate, ops);
+      return;
+    case *OP_ICMP_EQ:
+      encodeXOR(-gate, ops);
+      return;
+    case *OP_OR:
+      encodeAND(-gate, ops);
+      return;
+    case *OP_AND:
+    case *OP_NOT:
+      encodeAND(gate, ops);
+      return;
+    }
+    dyno_unreachable("not a gate");
+  }
+
+  void lowerImplies(SATImpliesIRef implies) {
+    SATLit lhs = implies.getLHS().getLit();
+    SATLit rhs = implies.getRHS().getLit();
+    SATLit gate = build.buildMovedVarDef(implies.result()).getLit();
+    encodeAND(-gate, {lhs, -rhs});
+  }
+
+  void lowerSeqCounter(SATSeqCounterIRef counter) {
+    uint32_t numIns = counter.getNumIns();
+    SmallVec<SATLit, 32> outs;
+    for (OperandRef def : counter.defs())
+      outs.push_back(build.buildMovedVarDef(def).getLit());
+    for (auto [prefix, in] : Range{counter.getIns()}.enumerate()) {
+      for (uint32_t level = 0; level < counter.getMaxCount(); ++level) {
+        SATLit out = outs[level * numIns + prefix];
+        if (level > prefix) {
+          build.buildClauseDef({-out});
+          continue;
+        }
+        ops.clear();
+        if (level)
+          ops.push_back(outs[(level - 1) * numIns + prefix - 1]);
+        ops.push_back(in.getLit());
+        if (level == prefix)
+          encodeAND(out, ops);
+        else
+          encodeAND(-out, {-outs[level * numIns + prefix - 1], -buildAND(ops)});
+      }
+    }
+  }
+
+  void lowerCardinality(SATCardinalityIRef card) {
+    uint32_t count = card.getCount();
+    SmallVec<SATVarRef, 16> ins{card.getIns()};
+    SATLit gate = build.buildMovedVarDef(card.result()).getLit();
+    if (count > ins.size()) {
+      build.buildClauseDef({-gate});
+      return;
+    }
+    SATSeqCounterIRef counter =
+        build.buildSeqCounter(std::min(count + 1, ins.size()), ins);
+    SmallVec<SATLit, 2> exact;
+    if (count)
+      exact.push_back(counter.getAtLeast(count, ins.size()).getLit());
+    if (count < ins.size())
+      exact.push_back(-counter.getAtLeast(count + 1, ins.size()).getLit());
+    lowerSeqCounter(counter);
+    ctx.destroyInstr(counter);
+    encodeAND(gate, exact);
   }
 
 public:
-  void run() {
+  void lowerRange(Range<BlockRef::iterator> instrs) {
     destroyMap.clear();
     destroyMap.resize(ctx.getStore<Instr>().numIDs());
-    for (InstrRef instr : ctx.getCtx<DMTDialectContext>().problems) {
-      auto satDef = instr.dyn_as<SATDefIRef>();
-      if (!satDef)
+    for (InstrRef bodyInstr : instrs) {
+      build.setInsertIt(bodyInstr);
+      switch (*bodyInstr.getDialectOpcode()) {
+      case *OP_AND:
+      case *OP_OR:
+      case *OP_XOR:
+      case *OP_NOT:
+      case *OP_ICMP_EQ:
+      case *OP_ICMP_NE:
+        lowerGate(bodyInstr);
+        break;
+      case *DMT_IMPLIES:
+        lowerImplies(bodyInstr);
+        break;
+      case *DMT_CARDINALITY:
+        lowerCardinality(bodyInstr);
+        break;
+      case *DMT_SEQ_COUNTER:
+        lowerSeqCounter(bodyInstr);
+        break;
+      case *LOGIC_GRAPH_DEF:
+        lowerGraph(bodyInstr);
+        break;
+      default:
         continue;
-      for (InstrRef bodyInstr : satDef.getBody()) {
-        if (!bodyInstr.isOpc(OP_AND, OP_OR, OP_XOR, OP_NOT, LOGIC_GRAPH_DEF))
-          continue;
-        build.setInsertIt(bodyInstr);
-        if (bodyInstr.isOpc(LOGIC_GRAPH_DEF))
-          lowerGraph(bodyInstr);
-        else
-          lowerGate(bodyInstr);
-        destroyMap.mark(bodyInstr);
       }
+      destroyMap.mark(bodyInstr);
     }
     destroyMap.apply(ctx.getStore<Instr>(),
                      [&](InstrRef instr) { ctx.destroyInstr(instr); });
+  }
+
+  void run() {
+    for (InstrRef instr : ctx.getCtx<DMTDialectContext>().problems)
+      if (auto satDef = instr.dyn_as<SATDefIRef>())
+        lowerRange(Range{satDef.getBody().begin(), satDef.getBody().end()});
   }
 
   static constexpr auto runFuncs = mk_tuple(&LowerTseitinPass::run);

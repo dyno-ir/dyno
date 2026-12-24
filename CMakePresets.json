@@ -26,6 +26,27 @@
         "CMAKE_C_COMPILER_LAUNCHER": "ccache",
         "CMAKE_CXX_COMPILER_LAUNCHER": "ccache"
       }
+    },
+    {
+      "name": "relassert",
+      "displayName": "Release with assertions",
+      "inherits": "release",
+      "binaryDir": "build.relassert",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "DYNO_ENABLE_ASSERT": "ON"
+      }
+    },
+    {
+      "name": "profile",
+      "displayName": "Profile",
+      "inherits": "release",
+      "binaryDir": "build.profile",
+      "cacheVariables": {
+        "DYNO_ENABLE_TIMER": "ON",
+        "DYNO_ENABLE_SYMBOLS": "ON",
+        "DYNO_ENABLE_FRAME_POINTER": "ON"
+      }
     }
   ]
 }

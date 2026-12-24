@@ -22,10 +22,6 @@ class LogicalEquivalenceCheckPass : public Pass<LogicalEquivalenceCheckPass> {
   SmallVec<FatDynObjRef<>, 16> defs;
   SmallVec<FatDynObjRef<>, 16> ops;
 
-  [[noreturn]] void bail(InstrRef instr, std::string_view reason) {
-    report_fatal_error(ctx, instr, "lec: {}", reason);
-  }
-
   uint32_t addVars(uint32_t numBits) {
     uint32_t base = bits.size();
     for (uint32_t i = 0; i < numBits; ++i)
@@ -36,7 +32,7 @@ class LogicalEquivalenceCheckPass : public Pass<LogicalEquivalenceCheckPass> {
   uint32_t getWireBits(InstrRef user, WireRef wire) {
     uint32_t base = wireBits.get_ensure(wire);
     if (!base)
-      bail(user, "wire used before its def");
+      report_fatal_error(ctx, user, "wire used before its def");
     return base;
   }
 
@@ -44,14 +40,14 @@ class LogicalEquivalenceCheckPass : public Pass<LogicalEquivalenceCheckPass> {
     SmallVec<RegisterIRef, 16> modelPorts{model.ports()};
     SmallVec<RegisterIRef, 16> testPorts{test.ports()};
     if (modelPorts.size() != testPorts.size())
-      bail(test, "port count differs");
+      report_fatal_error(ctx, test, "port count differs");
     for (auto [modelPort, testPort] : Range{modelPorts}.zip(testPorts)) {
       if (!modelPort.isOpc(HW_INPUT_REGISTER_DEF, HW_OUTPUT_REGISTER_DEF))
-        bail(modelPort, "unsupported port");
+        report_fatal_error(ctx, modelPort, "unsupported port");
       if (modelPort.getDialectOpcode() != testPort.getDialectOpcode() ||
           !modelPort.getNumBits() ||
           !(testPort.getNumBits() == *modelPort.getNumBits()))
-        bail(testPort, "port differs");
+        report_fatal_error(ctx, testPort, "port differs");
       if (!modelPort.isOpc(HW_INPUT_REGISTER_DEF))
         continue;
       uint32_t base = addVars(*modelPort.getNumBits());
@@ -71,7 +67,7 @@ class LogicalEquivalenceCheckPass : public Pass<LogicalEquivalenceCheckPass> {
     case FourState::S1:
       return graph.getOne();
     default:
-      bail(out, "x/z graph output");
+      report_fatal_error(ctx, out, "x/z graph output");
     }
   }
 
@@ -109,7 +105,7 @@ class LogicalEquivalenceCheckPass : public Pass<LogicalEquivalenceCheckPass> {
     if (!wire || store.hasTrigger() || !store.isFullReg() ||
         !store.reg().iref().isOpc(HW_OUTPUT_REGISTER_DEF) ||
         regBits.get_ensure(store.reg()))
-      bail(store, "unsupported store");
+      report_fatal_error(ctx, store, "unsupported store");
     uint32_t base = getWireBits(store, wire);
     regBits.get_ensure(store.reg()) = base;
   }
@@ -119,7 +115,7 @@ class LogicalEquivalenceCheckPass : public Pass<LogicalEquivalenceCheckPass> {
     case *HW_LOAD: {
       LoadIRef load{instr};
       if (!load.reg().iref().isOpc(HW_INPUT_REGISTER_DEF) || !load.isFullReg())
-        bail(load, "unsupported load");
+        report_fatal_error(ctx, load, "unsupported load");
       uint32_t base = regBits.get_ensure(load.reg());
       wireBits.get_ensure(load.value()) = base;
       break;
@@ -134,7 +130,7 @@ class LogicalEquivalenceCheckPass : public Pass<LogicalEquivalenceCheckPass> {
       lowerGraphOutput(instr);
       break;
     default:
-      bail(instr, "unsupported instr");
+      report_fatal_error(ctx, instr, "unsupported instr");
     }
   }
 
@@ -153,7 +149,7 @@ class LogicalEquivalenceCheckPass : public Pass<LogicalEquivalenceCheckPass> {
           lowerProcInstr(procInstr);
         break;
       default:
-        bail(instr, "unsupported instr");
+        report_fatal_error(ctx, instr, "unsupported instr");
       }
     }
   }
@@ -166,9 +162,9 @@ class LogicalEquivalenceCheckPass : public Pass<LogicalEquivalenceCheckPass> {
       uint32_t modelBase = regBits.get_ensure(modelPort.oref());
       uint32_t testBase = regBits.get_ensure(testPort.oref());
       if (!modelBase)
-        bail(modelPort, "output not driven");
+        report_fatal_error(ctx, modelPort, "output not driven");
       if (!testBase)
-        bail(testPort, "output not driven");
+        report_fatal_error(ctx, testPort, "output not driven");
       for (uint32_t i = 0; i < *modelPort.getNumBits(); ++i)
         diffs.push_back(
             build.buildGate(OP_XOR, {bits[modelBase + i], bits[testBase + i]}));
@@ -205,7 +201,7 @@ class LogicalEquivalenceCheckPass : public Pass<LogicalEquivalenceCheckPass> {
   void runOnModule(ModuleIRef test) {
     ModuleIRef model = getModelModule(test);
     if (model.mod()->name != test.mod()->name)
-      bail(test, "model and test module names differ");
+      report_fatal_error(ctx, test, "model and test module names differ");
     build.setInsertIt(ctx.getCtx<DMTDialectContext>().problems);
     checkEquivalence(model, test);
     ctx.destroyInstr(model);

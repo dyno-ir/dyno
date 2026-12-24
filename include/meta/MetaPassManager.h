@@ -73,7 +73,7 @@ struct PassRegistry {
   Vec<OpcodeInfo> metaOpcodeInfoArr;
   Vec<TypeErasedPass> typeErasedPasses;
   MixedSizeSlabAllocator<> stringAlloc;
-#ifdef DYNO_ENABLE_DEBUG
+#if DYNO_ENABLE_DEBUG
   Vec<uint16_t, MAX_NUM_DIALECTS> dialectPassIDCounter = (MAX_NUM_DIALECTS);
   Vec<uint32_t> opcodeDebugIDs;
 #endif
@@ -107,7 +107,7 @@ struct PassRegistry {
   }
 
   template <typename T> void registerPass(DialectID dialect) {
-#ifdef DYNO_ENABLE_DEBUG
+#if DYNO_ENABLE_DEBUG
     auto id = (++dialectPassIDCounter[dialect]) * MAX_NUM_DIALECTS + dialect;
     assert((T::passID == 0 || T::passID == id) &&
            "different orders for passes in same dialect");
@@ -120,7 +120,7 @@ struct PassRegistry {
   }
   // requires Pass::dialect.
   template <typename T> void registerPass() {
-#ifdef DYNO_ENABLE_DEBUG
+#if DYNO_ENABLE_DEBUG
     auto id =
         ++dialectPassIDCounter[T::dialect] * MAX_NUM_DIALECTS + T::dialect;
     assert((T::passID == 0 || T::passID == id) &&
@@ -133,7 +133,7 @@ struct PassRegistry {
                                   T::typeErasedRun, T::typeErasedConfig);
   }
 
-#ifdef DYNO_ENABLE_DEBUG
+#if DYNO_ENABLE_DEBUG
   // note: This changes global debug state (_debugEnable). It does not
   // matter what instance of PassRegistry this is run on.
   void setDebugEnForPasses(ArrayRef<StringRef> passes, bool en) {

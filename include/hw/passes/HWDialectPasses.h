@@ -37,6 +37,7 @@ inline void registerDialectPasses<DIALECT_HW>(PassRegistry &passRegistry) {
 #include "hw/passes/DumpVerilog.h"
 #include "hw/passes/EarlySharePass.h"
 #include "hw/passes/EvalInitProcs.h"
+#include "hw/passes/ExactSynthesis.h"
 #include "hw/passes/FindLongestPath.h"
 
 namespace dyno {
@@ -52,6 +53,7 @@ void registerDialectPasses_impls0(PassRegistry &passRegistry) {
   passRegistry.registerPass<DumpVerilogPass>(DIALECT_HW);
   passRegistry.registerPass<EarlySharePass>(DIALECT_HW);
   passRegistry.registerPass<EvalInitProcsPass>(DIALECT_HW);
+  passRegistry.registerPass<ExactSynthesisPass>(DIALECT_HW);
   passRegistry.registerPass<FindLongestPathPass>(DIALECT_HW);
 }
 } // namespace dyno

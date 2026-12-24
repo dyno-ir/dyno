@@ -3,13 +3,16 @@
 #include "support/ArrayRef.h"
 #include "support/Bits.h"
 #include "support/Ranges.h"
+#include "support/SmallVec.h"
 #include <algorithm>
 #include <array>
 #include <bit>
 #include <cassert>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <print>
+#include <utility>
 
 namespace dyno {
 
@@ -66,12 +69,15 @@ public:
   static constexpr unsigned size(unsigned numVars) {
     return bit_mask<unsigned>(numVars);
   }
+  static constexpr truth_t mask(unsigned numVars) {
+    return bit_mask_ones<truth_t>(size(numVars));
+  }
   constexpr TruthTable() : truth(0) {}
   constexpr explicit TruthTable(truth_t t) : truth(t) {}
 
   constexpr truth_t raw() const { return truth; }
   constexpr truth_t raw(unsigned numVars) const {
-    return truth & bit_mask_ones<truth_t>(size(numVars));
+    return truth & mask(numVars);
   }
 
   std::string format(unsigned numVars) {
@@ -207,6 +213,27 @@ public:
   }
 
   constexpr TruthTable inverted() const { return ~(*this); }
+
+  constexpr bool isConst() const { return *this == zero() || *this == one(); }
+
+  constexpr std::optional<std::pair<unsigned, bool>>
+  findIdentity(unsigned numVars) const {
+    for (unsigned var = 0; var < numVars; ++var)
+      for (bool negated : {false, true})
+        if (*this == (negated ? ~identity(var) : identity(var)))
+          return std::pair{var, negated};
+    return std::nullopt;
+  }
+
+  SmallVec<std::pair<unsigned, unsigned>, 16>
+  findSymmetric(unsigned numVars) const {
+    SmallVec<std::pair<unsigned, unsigned>, 16> pairs;
+    for (unsigned hi = 1; hi < numVars; ++hi)
+      for (unsigned lo = 0; lo < hi; ++lo)
+        if (swapVarsLoHi(lo, hi) == *this)
+          pairs.emplace_back(lo, hi);
+    return pairs;
+  }
 };
 
 struct NPNTransform {

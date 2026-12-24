@@ -1411,7 +1411,7 @@ public:
 
     for (auto &entry : tree->entries) {
       SmallBoolExprCNF expr;
-      expr.literals.reserve_safe(entry.expr.literals.size());
+      expr.literals.reserve(entry.expr.literals.size());
       for (auto lit : entry.expr.literals) {
         auto sig = tree->conditions[lit.id];
         auto icmp = signalToICMP(sig);

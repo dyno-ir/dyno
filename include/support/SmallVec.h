@@ -73,19 +73,19 @@ public:
   SmallVec(size_t size)
       : SmallVecImpl<T>(std::launder(reinterpret_cast<T *>(storage.storage)),
                         N) {
-    this->resize(size);
+    this->resize_exact(size);
   }
 
   SmallVec(reserve_tag_t, size_t size)
       : SmallVecImpl<T>(std::launder(reinterpret_cast<T *>(storage.storage)),
                         N) {
-    this->reserve(size);
+    this->reserve_exact(size);
   }
 
   SmallVec(size_t size, const T &templ)
       : SmallVecImpl<T>(std::launder(reinterpret_cast<T *>(storage.storage)),
                         N) {
-    this->resize(size, templ);
+    this->resize_exact(size, templ);
   }
 
   void try_to_inline() {
@@ -112,7 +112,7 @@ public:
   Vec(size_t size)
       : SmallVecImpl<T>(
             reinterpret_cast<T *>(::operator new[](size * sizeof(T))), size) {
-    this->resize(size);
+    this->resize_exact(size);
   }
   Vec(reserve_tag_t, size_t size)
       : SmallVecImpl<T>(
@@ -120,7 +120,7 @@ public:
   Vec(size_t size, const T &templ)
       : SmallVecImpl<T>(
             reinterpret_cast<T *>(::operator new[](size * sizeof(T))), size) {
-    this->resize(size, templ);
+    this->resize_exact(size, templ);
   }
 
   Vec(Vec &&o) : SmallVecImpl<T>(nullptr, 0, std::move(o)) {}
@@ -176,13 +176,8 @@ protected:
   T *arr;
 
 private:
-  void grow(size_type minSz) {
-    if (minSz <= cap)
-      return;
-    assert(cap > 0);
-    assert(minSz <= cap * 2);
-
-    size_type newCap = std::max(1u, 2 * cap);
+  void reallocate(size_type newCap) {
+    assert(newCap >= sz);
     T *newArr = reinterpret_cast<T *>(::operator new[](newCap * sizeof(T)));
     std::uninitialized_move(begin(), end(), newArr);
     destroy();
@@ -233,7 +228,11 @@ protected:
 
 public:
   SmallVecImpl &operator=(const SmallVecImpl &o) {
-    this->resize_no_init(o.size());
+    if (&o == this)
+      return *this;
+
+    clear();
+    resize_no_init(o.size());
     std::uninitialized_copy(o.begin(), o.end(), this->begin());
     return *this;
   };
@@ -269,7 +268,7 @@ public:
       std::destroy(it, this->end());
       sz = o.sz;
     } else {
-      destroyElts();
+      clear();
       resize_no_init(o.size());
       std::uninitialized_move(o.begin(), o.end(), this->begin());
       sz = o.sz;
@@ -294,7 +293,7 @@ protected:
     if (n < sz) {
       std::destroy(begin() + n, end());
     } else if (n > sz) {
-      reserve(n);
+      reserve_exact(n);
     }
     sz = n;
   }
@@ -312,7 +311,7 @@ public:
 private:
   template <typename... Args>
   __attribute__((noinline)) T &emplace_back_slow_path(Args &&...args) {
-    grow(sz + 1);
+    reserve(sz + 1);
     T *obj = std::construct_at<T>(end(), std::forward<Args>(args)...);
     ++sz;
     return *obj;
@@ -335,7 +334,7 @@ public:
     sz = 0;
   }
 
-  void resize(size_type n, const T &templ) {
+  void resize_exact(size_type n, const T &templ) {
     size_t oldSz = sz;
     resize_no_init(n);
     if (n > oldSz) {
@@ -343,7 +342,7 @@ public:
     }
   }
 
-  void resize(size_type n) {
+  void resize_exact(size_type n) {
     size_t oldSz = sz;
     resize_no_init(n);
     if (n > oldSz) {
@@ -351,9 +350,14 @@ public:
     }
   }
 
-  void resize_safe(size_type n) {
-    reserve_safe(n);
-    resize(n);
+  void resize(size_type n, const T &templ) {
+    reserve(n);
+    resize_exact(n, templ);
+  }
+
+  void resize(size_type n) {
+    reserve(n);
+    resize_exact(n);
   }
 
   void downsize(size_type n) {
@@ -366,15 +370,14 @@ public:
   void reserve(size_type n) {
     if (n <= cap)
       return;
-
-    T *newArr = reinterpret_cast<T *>(::operator new[](n * sizeof(T)));
-    std::uninitialized_move(begin(), end(), newArr);
-    destroy();
-    arr = newArr;
-    cap = n;
+    reallocate(std::max(n, 2 * cap));
   }
 
-  void reserve_safe(size_type n) { reserve(ceil_to_pow2(n)); }
+  void reserve_exact(size_type n) {
+    if (n <= cap)
+      return;
+    reallocate(n);
+  }
 
   bool isSmall() { return arr == getInlineArrPtr(); }
 
@@ -411,7 +414,7 @@ public:
       return;
     }
     size_t pos = it - begin();
-    grow(sz + 1);
+    reserve(sz + 1);
     T *obj = std::construct_at<T>(end(), std::move(arr[pos]));
     arr[pos] = val;
     ++sz;
@@ -423,7 +426,7 @@ public:
       return &emplace_back(val);
     }
     size_t pos = it - begin();
-    grow(sz + 1);
+    reserve(sz + 1);
 
     std::construct_at(end(), *(end() - 1));
     std::move_backward(begin() + pos, end() - 1, end());
@@ -443,6 +446,7 @@ public:
   template <typename It> void push_back_range(Range<It> range) {
     if constexpr (requires { range.size(); }) {
       auto oldSz = size();
+      reserve(oldSz + range.size());
       resize_no_init(oldSz + range.size());
       std::uninitialized_copy(range.begin(), range.end(), begin() + oldSz);
     } else {
@@ -488,7 +492,7 @@ public:
 
 template <typename T, unsigned N>
 inline SmallVec<T, N>::SmallVec(std::initializer_list<T> list) : SmallVec() {
-  this->reserve(list.size());
+  this->reserve_exact(list.size());
   for (auto &elem : list)
     this->emplace_back(elem);
 }
@@ -501,7 +505,7 @@ inline SmallVec<T, N>::SmallVec(Range<It> range) : SmallVec() {
 
 template <typename T, unsigned N>
 inline Vec<T, N>::Vec(std::initializer_list<T> list) : Vec() {
-  this->reserve(list.size());
+  this->reserve_exact(list.size());
   for (auto &elem : list)
     this->emplace_back(elem);
 }

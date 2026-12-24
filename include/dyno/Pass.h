@@ -6,6 +6,7 @@
 #include "support/ArrayRef.h"
 #include "support/ErrorRecovery.h"
 #include "support/TemplateUtil.h"
+#include "support/Timer.h"
 #include "support/Tokenizer.h"
 #include "support/Tuple.h"
 #include <charconv>
@@ -205,6 +206,7 @@ public:
   }
 
   static bool typeErasedRun(void *self, ArrayRef<void *> args) {
+    DYNO_TIMER(passName);
     using arg_tuple = function_args_t<decltype(&Derived::runGenericPtr)>;
     constexpr auto sz = std::tuple_size_v<arg_tuple>;
     auto argTuple =

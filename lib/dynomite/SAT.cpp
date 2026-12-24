@@ -1,4 +1,5 @@
 #include "dynomite/SAT.h"
+#include "support/Timer.h"
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
@@ -9,7 +10,7 @@ SATLit SATSolver::addVar() {
   resetIncremental();
   ObjID var{numVars++};
   vals.resize(2 * numVars, 0);
-  watches.resize(2 * numVars);
+  watches.resize(2 * numVars, nullref);
   levels.resize(numVars, 0);
   reasons.resize(numVars, SATReason{nullref});
   savedNeg.resize(numVars, 1);
@@ -32,7 +33,8 @@ SATResult SATSolver::finish(SATResult res) {
 }
 
 void SATSolver::addPendingClause() {
-  auto scope = clauses.bind();
+  auto clauseScope = clauses.bind();
+  auto watchScope = watchStore.bind();
   resetIncremental();
   if (inconsistent)
     return;
@@ -116,22 +118,25 @@ void SATSolver::backtrack(uint32_t level) {
 
 SATConflict SATSolver::propagate(SATLit propLit) {
   SATLit falseLit = -propLit;
-  SATWatches &ws = watches[falseLit.raw()];
-  SATWatch *in = ws.begin();
-  SATWatch *out = ws.begin();
-  SATWatch *end = ws.end();
+  SATWatchesRef ws = watches[falseLit.raw()];
+  if (!ws)
+    return nullref;
+  SATWatch *data = ws.begin();
+  uint32_t in = 0;
+  uint32_t out = 0;
+  uint32_t end = ws.size();
   SATConflict conflict = nullref;
   while (in != end && !conflict) {
-    SATWatch watch = *in++;
+    SATWatch watch = data[in++];
     SATLit blocker = watch.getBlocker();
     int8_t blockerVal = val(blocker);
     // fast-path: clause is true
     if (blockerVal > 0) {
-      *out++ = watch;
+      data[out++] = watch;
       continue;
     }
     if (watch.isBin()) {
-      *out++ = watch;
+      data[out++] = watch;
       if (blockerVal < 0)
         conflict = {falseLit, SATReason::bin(blocker)};
       else
@@ -145,14 +150,14 @@ SATConflict SATSolver::propagate(SATLit propLit) {
     SATLit other = clause[0];
     int8_t otherVal = val(other);
     if (otherVal > 0) {
-      *out++ = SATWatch::clause(other, clauseRef);
+      data[out++] = SATWatch::clause(other, clauseRef);
       continue;
     }
     SATLit *replacement =
         std::find_if(clause.begin() + 2, clause.end(),
                      [&](SATLit lit) { return val(lit) >= 0; });
     if (replacement == clause.end()) {
-      *out++ = SATWatch::clause(other, clauseRef);
+      data[out++] = SATWatch::clause(other, clauseRef);
       if (otherVal < 0)
         conflict = {falseLit, SATReason::clause(clauseRef)};
       else
@@ -160,18 +165,20 @@ SATConflict SATSolver::propagate(SATLit propLit) {
       continue;
     }
     if (val(*replacement) > 0) {
-      *out++ = SATWatch::clause(*replacement, clauseRef);
+      data[out++] = SATWatch::clause(*replacement, clauseRef);
       continue;
     }
     std::swap(clause[1], *replacement);
-    watches[clause[1].raw()].push_back(SATWatch::clause(other, clauseRef));
+    if (watches[clause[1].raw()].push_back(SATWatch::clause(other, clauseRef)))
+      data = ws.begin();
   }
-  out = std::copy(in, end, out);
-  ws.downsize(out - ws.begin());
+  SATWatch *newEnd = std::copy(data + in, data + end, data + out);
+  ws.downsize(newEnd - data);
   return conflict;
 }
 
 SATConflict SATSolver::propagate() {
+  DYNO_TIMER();
   for (; propHead < trail.size(); ++propHead) {
     ++stats.propagations;
     if (SATConflict conflict = propagate(trail[propHead]))
@@ -226,6 +233,7 @@ SATLit SATVmtf::decide(SATSolver &sat) {
 }
 
 void SATSolver::analyze(SATConflict conflict) {
+  DYNO_TIMER();
   learned.clear();
   SmallVec<ObjID, 16> bumps;
   uint32_t curLevel = getDecisionLevel();
@@ -367,7 +375,9 @@ void SATSolver::learn() {
 }
 
 SATResult SATSolver::solve() {
-  auto scope = clauses.bind();
+  DYNO_TIMER();
+  auto clauseScope = clauses.bind();
+  auto watchScope = watchStore.bind();
   ++stats.solves;
   resetIncremental();
   if (inconsistent)
@@ -408,6 +418,8 @@ bool SATSolver::checkModel() {
       return false;
   for (uint32_t raw = 0; raw < 2 * numVars; ++raw) {
     SATLit lit = SATLit::fromRaw(raw);
+    if (!watches[raw])
+      continue;
     for (SATWatch watch : watches[raw])
       if (watch.isBin() && val(lit) <= 0 && val(watch.getBlocker()) <= 0)
         return false;
@@ -424,34 +436,6 @@ bool SATSolver::isFailed(SATLit assumption) const {
   assert(result == SATResult::Unsat);
   return std::find(failedAssumptions.begin(), failedAssumptions.end(),
                    assumption) != failedAssumptions.end();
-}
-
-void SATSolver::dump() {
-  auto scope = clauses.bind();
-  auto dumpLit = [](SATLit lit) {
-    dbgs() << (lit.isNegated() ? "-" : "") << lit.getVarID().num + 1;
-  };
-  auto dumpLits = [&](auto lits) {
-    dbgs() << "{";
-    for (auto [i, lit] : lits.enumerate()) {
-      if (i != 0)
-        dbgs() << ", ";
-      dumpLit(lit);
-    }
-    dbgs() << "}\n";
-  };
-  dbgs() << "Clauses:\n";
-  for (uint32_t raw = 0; raw < 2 * numVars; ++raw) {
-    SATLit lit = SATLit::fromRaw(raw);
-    for (SATWatch watch : watches[raw]) {
-      if (!watch.isBin() || watch.getBlocker() < lit)
-        continue;
-      SATLit binLits[] = {lit, watch.getBlocker()};
-      dumpLits(Range{std::begin(binLits), std::end(binLits)});
-    }
-  }
-  for (SATClauseRef clause : clauses)
-    dumpLits(Range{clause.begin(), clause.end()});
 }
 
 } // namespace dyno

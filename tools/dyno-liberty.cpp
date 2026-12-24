@@ -62,7 +62,7 @@ int main(int argc, char **argv) {
   cmdLineArgHandler.registerArg(argDebug);
   cmdLineArgHandler.parse(argc, argv);
 
-#ifdef DYNO_ENABLE_DEBUG
+#if DYNO_ENABLE_DEBUG
   if (*argDebug)
     dbg_enable_all();
 #endif

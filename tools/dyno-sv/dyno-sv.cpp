@@ -23,6 +23,7 @@
 #include "support/ErrorRecovery.h"
 #include "support/MMap.h"
 #include "support/SubCommand.h"
+#include "support/Timer.h"
 #include "support/TwoLevelSet.h"
 #include "test/IDs.h"
 #include "test/TestInterpreter.h"
@@ -116,6 +117,7 @@ void runScript(Context &ctx, ArrayRef<StringRef> fileNames) {
 
 void synth(Context &ctx) {
   {
+    DYNO_TIMER("ParseVerilogPass");
     ParseVerilogPass parse{ctx};
     auto args = *argSlangArgs;
     parse.config.ignoreSimOnly = *argIgnoreSimOnly;
@@ -128,6 +130,7 @@ void synth(Context &ctx) {
 
   runScript(ctx, *argFlowScript);
   if (!argOutFile->empty()) {
+    DYNO_TIMER("DumpVerilogPass");
     DumpVerilogPass dumpVlog{ctx};
     dumpVlog.config.fileName = *argOutFile;
     dumpVlog.run();
@@ -237,7 +240,7 @@ int main(int argc, char **argv) {
 
   ctx.getCtx<CoreDialectContext>().setSymbols(symbols);
 
-#ifdef DYNO_ENABLE_DEBUG
+#if DYNO_ENABLE_DEBUG
   if (*argDebug)
     dbg_enable_all();
   dbg_disable_for_id(128); // known bits
@@ -246,6 +249,8 @@ int main(int argc, char **argv) {
   ctx.getPassRegistry().setDebugEnForPasses(*argDebugPasses, true);
 #endif
 
+  TimerRegistry timerRegistry;
+  timerRegistry.init();
   switch (sc) {
   case SC_SYNTH:
     ctx.add<MetaDialectContext>();
@@ -263,4 +268,6 @@ int main(int argc, char **argv) {
     break;
   }
   }
+  timerRegistry.finalize();
+  timerRegistry.report(std::cerr);
 }

@@ -19,8 +19,10 @@
 #include "support/CmdLineArgs.h"
 #include "support/ErrorRecovery.h"
 #include "support/MMap.h"
+#include "support/Timer.h"
 #include "type/PrintParse.h"
 #include "type/TypeContext.h"
+#include <iostream>
 #include <string>
 
 using namespace dyno;
@@ -76,5 +78,10 @@ int main(int argc, char **argv) {
   FatDynObjRef<> arg = nullref;
   SmallVec<void *, 1> passRunArgs{reinterpret_cast<void *>(&arg)};
   MetaPassPipelineInterpreter pipeline{ctx, passCtorArgs};
-  return pipeline.interpretPassPipeline(flowBlock, passRunArgs) ? 0 : 1;
+  TimerRegistry timerRegistry;
+  timerRegistry.init();
+  bool success = pipeline.interpretPassPipeline(flowBlock, passRunArgs);
+  timerRegistry.finalize();
+  timerRegistry.report(std::cerr);
+  return success ? 0 : 1;
 }

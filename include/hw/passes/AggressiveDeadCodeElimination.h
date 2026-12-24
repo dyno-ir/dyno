@@ -634,7 +634,7 @@ private:
           if (!op.isDef())
             break;
           auto block = op->as<BlockRef>();
-          worklist.reserve_safe(worklist.size() + block.size());
+          worklist.reserve(worklist.size() + block.size());
           worklist.push_back_range(Range{block});
           break;
         }

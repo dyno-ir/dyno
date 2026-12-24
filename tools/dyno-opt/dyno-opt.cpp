@@ -22,12 +22,14 @@
 #include "support/DenseMap.h"
 #include "support/ErrorRecovery.h"
 #include "support/MMap.h"
+#include "support/Timer.h"
 #include "support/TreeVec.h"
 #include "support/VectorLUT.h"
 #include "type/PrintParse.h"
 #include "type/TypeContext.h"
 #include "type/TypeInfo.h"
 #include <array>
+#include <iostream>
 #include <string>
 
 using namespace dyno;
@@ -61,14 +63,8 @@ CmdLineArg<bool> argDumpAfterAll{std::nullopt, "dump-after-all",
 CmdLineArg<bool> argPrintAfterAll{'p', "print-after-all",
                                   "Print IR after every pass.", 0, false};
 
-CmdLineArg<bool> argCheckAfterAll{'c', "check-after-all",
-                                  "Check IR after every pass.", 0,
-#ifdef DYNO_ENABLE_DEBUG
-                                  1
-#else
-                                  0
-#endif
-};
+CmdLineArg<bool> argCheckAfterAll{
+    'c', "check-after-all", "Check IR after every pass.", 0, DYNO_ENABLE_DEBUG};
 
 int main(int argc, char **argv) {
   Context ctx;
@@ -127,7 +123,11 @@ int main(int argc, char **argv) {
 
   MetaPassPipelineInterpreter pipeline{ctx, passCtorArgs};
 
+  TimerRegistry timerRegistry;
+  timerRegistry.init();
   pipeline.interpretPassPipeline(flowBlock, passRunArgs);
+  timerRegistry.finalize();
+  timerRegistry.report(std::cerr);
 
   std::ofstream str{argOutFile->data()};
   HWPrinter{str}.printCtx(ctx);

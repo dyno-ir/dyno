@@ -26,53 +26,70 @@ void SATSolverPass::addClause(SATClauseDefIRef clauseDef) {
   solver.addClause(Range{lits.begin(), lits.end()});
 }
 
-void SATSolverPass::runSAT(SATDefIRef satDef) {
+void SATSolverPass::reset() {
   solver = SATSolver{};
   varLits.clear();
-  SATResult lastResult = SATResult::Unknown;
+  lastResult = SATResult::Unknown;
+}
 
-  for (InstrRef instr : satDef.getBody()) {
-    switch (*instr.getDialectOpcode()) {
-    case *DMT_VAR_DEF:
-      lastResult = SATResult::Unknown;
-      for (SATVarRef var : SATVarDefIRef{instr}.getVars())
-        varLits.get_ensure(var) = solver.addVar();
-      break;
-    case *DMT_CLAUSE_DEF:
-      lastResult = SATResult::Unknown;
-      addClause(instr);
-      break;
-    case *OP_ASSUME:
-      lastResult = SATResult::Unknown;
-      lits.clear();
-      for (SATVarRef var : SATAssumeIRef{instr}.getLits())
-        lits.push_back(toSolverLit(var));
-      solver.assume(Range{lits.begin(), lits.end()});
-      break;
-    case *DMT_ASSERT_SAT:
-    case *DMT_ASSERT_UNSAT: {
-      lastResult = solver.solve();
-      SATResult expected =
-          instr.isOpc(DMT_ASSERT_SAT) ? SATResult::Sat : SATResult::Unsat;
-      if (lastResult != expected)
-        report_fatal_error(ctx, instr,
-                           lastResult == SATResult::Sat ? "result is sat"
-                                                        : "result is unsat");
-      break;
-    }
-    case *OP_ASSERT: {
-      if (lastResult != SATResult::Sat)
-        report_fatal_error(ctx, instr,
-                           "op.ASSERT requires a preceding SAT result");
-      for (SATVarRef var : SATAssertIRef{instr}.getLits())
-        if (!solver.value(toSolverLit(var)))
-          report_fatal_error(ctx, instr, "literal is false in assignment");
-      break;
-    }
-    default:
-      report_fatal_error(ctx, instr, "unsupported instr");
-    }
+void SATSolverPass::runInstr(InstrRef instr) {
+  switch (*instr.getDialectOpcode()) {
+  case *DMT_VAR_DEF:
+    lastResult = SATResult::Unknown;
+    for (SATVarRef var : SATVarDefIRef{instr}.getVars())
+      varLits.get_ensure(var) = solver.addVar();
+    break;
+  case *DMT_CLAUSE_DEF:
+    lastResult = SATResult::Unknown;
+    addClause(instr);
+    break;
+  case *OP_ASSUME:
+    lastResult = SATResult::Unknown;
+    lits.clear();
+    for (SATVarRef var : SATAssumeIRef{instr}.getLits())
+      lits.push_back(toSolverLit(var));
+    solver.assume(Range{lits.begin(), lits.end()});
+    break;
+  case *DMT_ASSERT_SAT:
+  case *DMT_ASSERT_UNSAT: {
+    lastResult = solver.solve();
+    SATResult expected =
+        instr.isOpc(DMT_ASSERT_SAT) ? SATResult::Sat : SATResult::Unsat;
+    if (lastResult != expected)
+      report_fatal_error(ctx, instr,
+                         lastResult == SATResult::Sat ? "result is SAT"
+                                                      : "result is UNSAT");
+    break;
   }
+  case *OP_ASSERT: {
+    if (lastResult != SATResult::Sat)
+      report_fatal_error(ctx, instr,
+                         "op.ASSERT requires a preceding SAT result");
+    for (SATVarRef var : SATAssertIRef{instr}.getLits())
+      if (!solver.value(toSolverLit(var)))
+        report_fatal_error(ctx, instr, "literal is false in assignment");
+    break;
+  }
+  default:
+    report_fatal_error(ctx, instr, "unsupported instr");
+  }
+}
+
+void SATSolverPass::runSAT(SATDefIRef satDef) {
+  reset();
+  for (InstrRef instr : satDef.getBody())
+    runInstr(instr);
+}
+
+SATResult SATSolverPass::solve() {
+  lastResult = solver.solve();
+  return lastResult;
+}
+
+bool SATSolverPass::value(SATVarRef var) const {
+  assert(lastResult == SATResult::Sat);
+  SATLit lit = varLits[var];
+  return solver.value(var.isNegated() ? -lit : lit);
 }
 
 void SATSolverPass::run() {

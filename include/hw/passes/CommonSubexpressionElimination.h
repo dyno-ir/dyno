@@ -165,7 +165,7 @@ public:
     for (; it != instrDedupeMap.end();) {
       if (it.val() == instr) {
         it = instrDedupeMap.erase(it);
-#ifdef DYNO_ENABLE_DEBUG
+#if DYNO_ENABLE_DEBUG
         assert(!found);
         found = true;
         continue;
