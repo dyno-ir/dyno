@@ -1,12 +1,14 @@
 #pragma once
 
 #include "support/Bits.h"
+#include "support/TempBind.h"
 #include "support/TemplateUtil.h"
 #include <algorithm>
 #include <cassert>
 #include <concepts>
 #include <initializer_list>
 #include <iterator>
+#include <memory>
 #include <numeric>
 #include <optional>
 #include <tuple>
@@ -440,6 +442,78 @@ public:
     requires(isRandom)
   {
     return a.it <=> b.it;
+  }
+};
+
+template <typename T> class subrange_iterator {
+  using SubIt =
+      typename std::remove_cvref_t<decltype(*std::declval<T &>())>::iterator;
+
+  T it{};
+  T itEnd{};
+  TempBindVal<SubIt> innerIt;
+
+  void setInner(SubIt inner) { innerIt.emplace_unsafe(inner); }
+
+  void prime() {
+    while (it != itEnd && *innerIt == (*it).end()) {
+      innerIt.unbind();
+      ++it;
+      if (it != itEnd)
+        setInner((*it).begin());
+    }
+  }
+
+public:
+  using iterator_category = std::forward_iterator_tag;
+  using value_type = std::remove_cvref_t<decltype(*std::declval<SubIt &>())>;
+  using reference = decltype(*std::declval<SubIt &>());
+  using pointer = void;
+  using difference_type = std::ptrdiff_t;
+
+  subrange_iterator() : it{}, itEnd(it) {}
+  subrange_iterator(T it, T itEnd) : it(it), itEnd(itEnd) {
+    if (it != itEnd) {
+      setInner((*it).begin());
+      prime();
+    }
+  }
+  subrange_iterator(const subrange_iterator &o)
+      : it(o.it), itEnd(o.itEnd) {
+    if (it != itEnd)
+      setInner(*o.innerIt);
+  }
+  subrange_iterator &operator=(const subrange_iterator &o) {
+    if (this != &o) {
+      this->~subrange_iterator();
+      std::construct_at(this, o);
+    }
+    return *this;
+  }
+  ~subrange_iterator() {
+    if (it != itEnd)
+      innerIt.unbind();
+  }
+
+  reference operator*() const { return **innerIt; }
+
+  subrange_iterator &operator++() {
+    ++*innerIt;
+    prime();
+    return *this;
+  }
+
+  subrange_iterator operator++(int) {
+    subrange_iterator tmp(*this);
+    ++(*this);
+    return tmp;
+  }
+
+  friend bool operator==(const subrange_iterator &a,
+                         const subrange_iterator &b) {
+    if (a.it != b.it)
+      return false;
+    return a.it == a.itEnd || *a.innerIt == *b.innerIt;
   }
 };
 
@@ -1324,6 +1398,10 @@ public:
   constexpr auto transform(TransformT transformF) {
     return ::Range{transform_iterator<It, TransformT>(beginIt, transformF),
                    transform_iterator<It, TransformT>(endIt, transformF)};
+  }
+  constexpr auto subranges() {
+    return ::Range{subrange_iterator<It>(beginIt, endIt),
+                   subrange_iterator<It>(endIt, endIt)};
   }
   template <typename TransformT> constexpr auto tf(TransformT transformF) {
     return ::Range{

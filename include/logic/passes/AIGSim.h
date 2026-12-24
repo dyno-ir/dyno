@@ -12,18 +12,18 @@
 namespace dyno {
 
 template <std::unsigned_integral Word> class AIGSim {
-  LogicGraph &aig;
+  LogicGraphRef aigRef;
   RemapObjMap<ObjMapVec<LogicBit, Word>, LogicBitRef::ID_SHIFT> state;
 
 public:
   using word_t = Word;
 
-  AIGSim(LogicGraph &aig) : aig(aig) {
-    state.resize(aig.bits().numIDs() >> LogicBitRef::ID_SHIFT);
+  AIGSim(LogicGraphRef aigRef) : aigRef(aigRef) {
+    state.resize(aigRef->graph.bits().numIDs() >> LogicBitRef::ID_SHIFT);
   }
 
   void run() {
-    for (auto node : aig.gates())
+    for (auto node : aigRef->graph.gates())
       runGate(node);
   }
 
@@ -50,20 +50,23 @@ public:
 
   void resetIO() {
     state.clear();
-    state.resize(aig.bits().numIDs() >> LogicBitRef::ID_SHIFT);
+    state.resize(aigRef->graph.bits().numIDs() >> LogicBitRef::ID_SHIFT);
   }
-  void setInput(unsigned i, word_t val) { setState(aig.inputs[i].bit, val); }
-  word_t getInput(unsigned i) { return getState(aig.inputs[i].bit); }
-  word_t getOutput(unsigned i) { return getState(aig.outputs[i].bit); }
+  void setInput(unsigned i, word_t val) {
+    setState(aigRef->graph.inputs[i].bit, val);
+  }
+  word_t getInput(unsigned i) {
+    return getState(aigRef->graph.inputs[i].bit);
+  }
 
-  static bool lec(LogicGraph &a, LogicGraph &b) {
-    unsigned numInputs = a.inputs.size();
-    unsigned otherNumInputs = b.inputs.size();
-    if (numInputs != otherNumInputs || a.outputs.size() != b.outputs.size()) {
+  static bool lec(LogicGraphRef a, LogicGraphRef b) {
+    unsigned numInputs = a->graph.inputs.size();
+    unsigned otherNumInputs = b->graph.inputs.size();
+    unsigned numOutputs = a.outputCount();
+    if (numInputs != otherNumInputs || numOutputs != b.outputCount()) {
       DYNO_DBG(dbgs() << "[LEC] Incompatible AIG");
       return false;
     }
-    unsigned numOutputs = a.outputs.size();
     if (numInputs == 0 || numOutputs == 0)
       return true;
 
@@ -85,9 +88,10 @@ public:
       aSim.run();
       bSim.run();
       // Check for output mismatches
-      for (unsigned i = 0; i < numOutputs; ++i) {
-        word_t aV = aSim.getOutput(i);
-        word_t bV = bSim.getOutput(i);
+      for (auto [i, aOut, bOut] :
+           a.outputBits().zip(b.outputBits()).enumerate().flat()) {
+        word_t aV = aSim.getState(aOut);
+        word_t bV = bSim.getState(bOut);
         if (aV != bV) {
           DYNO_DBG(
               std::print(dbgs(), "[LEC] Mismatch: {} ({:x}, {:x})", i, aV, bV));

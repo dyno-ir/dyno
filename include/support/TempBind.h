@@ -1,8 +1,8 @@
 #pragma once
 
-#include "support/SmallVec.h"
 #include <memory>
 #include <optional>
+#include <utility>
 
 template <typename T> class [[nodiscard]] RAIIToken {
   T *parent;
@@ -50,8 +50,8 @@ public:
   explicit operator bool() const { return !!val; }
 };
 
-template <typename T, unsigned N = 4> class TempBindPtrStack {
-  SmallVec<T *, N> stack;
+template <typename T, typename Container> class TempBindPtrStack {
+  Container stack;
 
 public:
   [[nodiscard]] RAIIToken<TempBindPtrStack> bind(T *toVal) {
@@ -72,9 +72,12 @@ template <typename T> class TempBindVal {
   };
 
 public:
+  template <typename... Args> void emplace_unsafe(Args &&...args) {
+    std::construct_at(&val, std::forward<Args>(args)...);
+  }
   template <typename... Args>
   [[nodiscard]] RAIIToken<TempBindVal> emplace(Args &&...args) {
-    std::construct_at(&val, std::forward<Args>(args)...);
+    emplace_unsafe(std::forward<Args>(args)...);
     return RAIIToken<TempBindVal>{*this};
   }
   void unbind() { std::destroy_at(&val); }

@@ -84,10 +84,12 @@ private:
       auto newBit = LogicBitRef{newDef};
       graph.useCounts[newBit] += graph.useCounts[oldBit];
       graph.useCounts[oldBit] = 0;
-      for (auto &io : graph.outputs)
-        if (io.bit.idx() == oldBit.idx())
-          io.bit = io.bit.invert() ? newBit.inverted() : newBit.nonInverted();
-      oldDef->replaceAllUsesWith(newDef);
+      for (auto use : oldDef->uses().reverse()) {
+        auto useBit = LogicBitRef{use->fat()};
+        use.replace(useBit.invert() != oldBit.invert()
+                        ? newBit.inverted()
+                        : newBit.nonInverted());
+      }
     };
     for (auto newInstr : newInstrs)
       graph.dedupeMap.findOrInsertCFG(newInstr, destroyInstrF, replaceUsesF);

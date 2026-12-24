@@ -114,19 +114,18 @@ public:
       remap.insert(oldInput.bit, newInput);
       height.get_ensure(newInput.nonInverted()) = 0;
     }
-    for (auto out : aig.outputs) {
-      balanceImpl(out.bit.nonInverted());
-      graph.createOutput(remap[out.bit]);
-    }
+    for (auto out : aigRef.outputBits())
+      balanceImpl(out.nonInverted());
     return graph;
   }
 
+  LogicGraphRef aigRef;
   LogicGraph &aig;
   TempBindPtr<LogicGraph> newAig;
   AIGNodeRemap remap;
   RemapObjMap<ObjMapVec<LogicBit, uint32_t>, LogicBitRef::ID_SHIFT> height;
 
-  AIGBalance(LogicGraph &aig) : aig(aig) {}
+  AIGBalance(LogicGraphRef aigRef) : aigRef(aigRef), aig(aigRef->graph) {}
 };
 
 } // namespace dyno

@@ -147,7 +147,6 @@ public:
   Context ctx;
   BlockRef blockRef;
   Vec<LogicIO> inputs;
-  Vec<LogicIO> outputs;
   LogicBitRef zero;
   RemapObjMap<ObjMapVec<LogicBit, unsigned>, LogicBitRef::ID_SHIFT> useCounts;
   CSEDedupeMap dedupeMap;
@@ -209,8 +208,6 @@ public:
 
     for (auto oldIn : o.inputs)
       inputs.emplace_back(LogicIO{mapRef(oldIn.bit), oldIn.operand});
-    for (auto oldOut : o.outputs)
-      outputs.emplace_back(LogicIO{mapRef(oldOut.bit), oldOut.operand});
     rebuildUseCounts();
   }
 
@@ -265,12 +262,6 @@ public:
   LogicBitRef createInput() {
     auto bit = createBit();
     inputs.emplace_back(LogicIO{bit, nullOperand()});
-    return bit;
-  }
-
-  LogicBitRef createOutput(LogicBitRef bit) {
-    outputs.emplace_back(LogicIO{bit, nullOperand()});
-    ++useCounts[bit.nonInverted()];
     return bit;
   }
 
@@ -348,15 +339,12 @@ public:
     for (auto instr : block())
       for (auto op : instr.others())
         ++useCounts[op.as<LogicBitRef>().nonInverted()];
-    for (auto io : outputs)
-      ++useCounts[io.bit.nonInverted()];
   }
 
   void reset() {
     dedupeMap.clear();
     ctx.reset();
     inputs.clear();
-    outputs.clear();
     useCounts.clear();
     blockRef = core.createBlock();
     zero = createBit();
@@ -382,8 +370,10 @@ public:
   LogicGraphRef(FatObjRef<LogicGraphObj> ref) : FatObjRef<LogicGraphObj>(ref) {}
   LogicGraphRef(nullref_t) : FatObjRef<LogicGraphObj>(nullref) {}
 
+  auto outputInstrs();
+  auto outputBits();
+  auto outputCount();
   void rebuildInputs();
-  void rebuildOutputs();
   void rebuildUseCounts();
   void rebuildCaches();
 };
@@ -407,6 +397,16 @@ public:
   auto values() {
     return Range{others()}.drop_front().transform(
         [](size_t, OperandRef op) { return op->fat(); });
+  }
+  auto bits() {
+    auto *graph = &this->graph()->graph;
+    return values().transform([graph](size_t, FatDynObjRef<> val) {
+      if (auto bit = val.dyn_as<LogicBitRef>())
+        return bit;
+      auto asConst = val.as<ConstantRef>();
+      return asConst.getBit(0) == FourState::S1 ? graph->getOne()
+                                                : graph->getZero();
+    });
   }
   LogicGraphRef graph() const { return other(0).as<LogicGraphRef>(); }
   WireRef val() const { return def(0).as<WireRef>(); }
@@ -435,43 +435,39 @@ inline void LogicGraphRef::rebuildInputs() {
   }
 }
 
-inline void LogicGraphRef::rebuildOutputs() {
-  bool found = false;
-  for (auto use : uses()) {
-    if (use.instr().isOpc(LOGIC_GRAPH_OUTPUT)) {
-      found = true;
-      break;
-    }
-  }
-  if (!found)
-    return;
+inline auto LogicGraphRef::outputInstrs() {
+  return uses()
+      .filter([](OperandRef use) {
+        return use.instr().isOpc(LOGIC_GRAPH_OUTPUT);
+      })
+      .transform([](size_t, OperandRef use) {
+        return LogicGraphOutputIRef{use.instr()};
+      });
+}
 
-  auto &graph = (*this)->graph;
-  graph.outputs.clear();
-  for (auto use : uses()) {
-    auto instr = use.instr();
-    if (!instr.isOpc(LOGIC_GRAPH_OUTPUT))
-      continue;
-    LogicGraphOutputIRef ir{instr};
-    for (auto [i, val] : Range{ir.values()}.enumerate()) {
-      auto bit = val.dyn_as<LogicBitRef>();
-      if (!bit) {
-        auto asConst = val.as<ConstantRef>();
-        bit = asConst.getBit(0) == FourState::S1 ? graph.getOne()
-                                                 : graph.getZero();
-      }
-      graph.outputs.emplace_back(LogicIO{bit, ir.other(i + 1)});
-    }
-  }
+inline auto LogicGraphRef::outputBits() {
+  return outputInstrs()
+      .tf([](LogicGraphOutputIRef out) { return out.bits(); })
+      .subranges();
+}
+
+inline auto LogicGraphRef::outputCount() {
+  return outputInstrs()
+      .transform([](size_t, LogicGraphOutputIRef out) {
+        return out.getNumBits();
+      })
+      .sum();
 }
 
 inline void LogicGraphRef::rebuildUseCounts() {
-  (*this)->graph.rebuildUseCounts();
+  auto &graph = (*this)->graph;
+  graph.rebuildUseCounts();
+  for (auto bit : outputBits())
+    ++graph.useCounts[bit];
 }
 
 inline void LogicGraphRef::rebuildCaches() {
   rebuildInputs();
-  rebuildOutputs();
   rebuildUseCounts();
 }
 

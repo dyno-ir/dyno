@@ -23,8 +23,9 @@ class AIGDotPrinter {
   }
 
 public:
-  void print(LogicGraph &aig,
+  void print(LogicGraphRef aigRef,
              std::function<void(std::ostream &os, LogicBitRef)> labelFunc = nullptr) {
+    auto &aig = aigRef->graph;
     os << "digraph logic {\n";
     os << "rankdir=LR\n";
     os << "node [shape=box]\n";
@@ -49,7 +50,7 @@ public:
       dumpEdge(defI.other(0).as<LogicBitRef>(), node);
       dumpEdge(defI.other(1).as<LogicBitRef>(), node);
     }
-    for (auto [out, op] : aig.outputs)
+    for (auto out : aigRef.outputBits())
       dumpEdge(out, out);
     os << "}\n";
   }

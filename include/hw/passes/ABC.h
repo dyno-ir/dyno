@@ -72,7 +72,7 @@ public:
     os << "\n";
 
     os << ".outputs";
-    for (unsigned i = 0; i < graph.outputs.size(); ++i)
+    for (auto [i, bit] : graphObj.outputBits().enumerate())
       os << " o" << i;
     os << "\n";
 
@@ -82,8 +82,8 @@ public:
                instr.other(1).as<LogicBitRef>());
     }
 
-    for (auto [outIdx, io] : Range{graph.outputs}.enumerate())
-      printBuf(io.bit, "o" + std::to_string(outIdx));
+    for (auto [outIdx, bit] : graphObj.outputBits().enumerate())
+      printBuf(bit, "o" + std::to_string(outIdx));
 
     os << ".end\n";
   }
@@ -108,6 +108,18 @@ public:
     }
 
     HWInstrBuilder build{ctx};
+    auto outputInstrs = graphObj.outputInstrs();
+    InstrRef firstOutputInstr{nullref};
+    if (outputInstrs.begin() != outputInstrs.end())
+      firstOutputInstr = *outputInstrs.begin();
+    auto outputPorts = outputInstrs
+                           .tf([](LogicGraphOutputIRef out) {
+                             return IntRange(out.getNumBits())
+                                 .transform([out](size_t, auto) {
+                                   return InstrRef{out};
+                                 });
+                           })
+                           .subranges();
 
     Tokenizer tok{raw, "\n\0"};
     auto tokIt = tok.begin();
@@ -151,9 +163,7 @@ public:
           outputBitArr.clear();
         };
         auto lineTok = Tokenizer{line, " \n\\\t"};
-        for (auto [i, tok] : Range{lineTok}.drop_front().enumerate()) {
-          auto io = graphObj->graph.outputs[i];
-          auto defI = io.operand.instr();
+        for (auto [tok, defI] : Range{lineTok}.drop_front().zip(outputPorts)) {
           if (lastDefI.getObjID() != defI.getObjID()) {
             if (lastDefI)
               makeConcat();
@@ -172,10 +182,9 @@ public:
       }
 
       if (line.starts_with(".gate")) {
+        assert(firstOutputInstr);
         build.setInsertPoint(
-            HWInstrRef{graphObj->graph.outputs.front().operand.instr()}
-                .parentBlock(ctx)
-                .end());
+            HWInstrRef{firstOutputInstr}.parentBlock(ctx).end());
 
         SmallVec<WireRef, 4> defs;
         SmallVec<WireRef, 8> uses;
