@@ -39,7 +39,7 @@ public:
     SmallVec<LogicBitRef, 8> multi;
     auto handleNode = [&](LogicBitRef node) {
       if (node.invert() || node.isTerminator() ||
-          aig.getUseCount(node) > config.maxUseCount)
+          aigRef->graph.getUseCount(node) > config.maxUseCount)
         multi.push_back(node);
       else
         dfs.push_back(node);
@@ -94,7 +94,7 @@ public:
       return;
     auto multi = findMulti(root);
     DYNO_DBGV(dbgs() << "[Balance] Multigate " << Range{multi});
-    aig.simplifyMulti(multi);
+    aigRef->graph.simplifyMulti(multi);
     DYNO_DBGV(dbgs() << " simplified to " << Range{multi} << '\n');
     for (auto node : multi)
       balanceImpl(node);
@@ -102,16 +102,16 @@ public:
   }
 
   LogicGraph run() {
-    LogicGraph graph{aig.core.symbols};
+    LogicGraph graph{aigRef->graph.core.symbols};
     auto tok = newAig.bind(&graph);
     remap.clear();
-    remap.resize(aig.bits().numIDs() >> LogicBitRef::ID_SHIFT);
+    remap.resize(aigRef->graph.bits().numIDs() >> LogicBitRef::ID_SHIFT);
     height.clear();
-    remap.insert(aig.getZero(), graph.getZero());
+    remap.insert(aigRef->graph.getZero(), graph.getZero());
     height.get_ensure(graph.getZero().nonInverted()) = 0;
-    for (auto oldInput : aig.inputs) {
-      auto newInput = graph.createInput();
-      remap.insert(oldInput.bit, newInput);
+    for (auto oldInput : aigRef.inputBits()) {
+      auto newInput = graph.createBit();
+      remap.insert(oldInput, newInput);
       height.get_ensure(newInput.nonInverted()) = 0;
     }
     for (auto out : aigRef.outputBits())
@@ -120,12 +120,11 @@ public:
   }
 
   LogicGraphRef aigRef;
-  LogicGraph &aig;
   TempBindPtr<LogicGraph> newAig;
   AIGNodeRemap remap;
   RemapObjMap<ObjMapVec<LogicBit, uint32_t>, LogicBitRef::ID_SHIFT> height;
 
-  AIGBalance(LogicGraphRef aigRef) : aigRef(aigRef), aig(aigRef->graph) {}
+  AIGBalance(LogicGraphRef aigRef) : aigRef(aigRef) {}
 };
 
 } // namespace dyno

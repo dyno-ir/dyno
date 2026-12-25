@@ -67,8 +67,8 @@ public:
     os << ".model " << modelName << "\n";
 
     os << ".inputs";
-    for (auto io : graph.inputs)
-      os << " " << getName(io.bit);
+    for (auto bit : graphObj.inputBits())
+      os << " " << getName(bit);
     os << "\n";
 
     os << ".outputs";
@@ -120,6 +120,11 @@ public:
                                  });
                            })
                            .subranges();
+    auto inputPorts = graphObj.inputInstrs()
+                          .tf([](LogicGraphInputIRef in) {
+                            return in.defs();
+                          })
+                          .subranges();
 
     Tokenizer tok{raw, "\n\0"};
     auto tokIt = tok.begin();
@@ -139,15 +144,12 @@ public:
         continue;
       if (line.starts_with(".inputs")) {
         auto lineTok = Tokenizer{line, " \n\\\t"};
-        for (auto [i, tok] : Range{lineTok}.drop_front().enumerate()) {
-          auto io = graphObj->graph.inputs[i];
-          auto defI = io.operand.instr();
-          assert(defI.isOpc(LOGIC_GRAPH_INPUT));
+        for (auto [tok, def] : Range{lineTok}.drop_front().zip(inputPorts)) {
+          auto defI = def.instr();
           auto inputVal = LogicGraphInputIRef{defI}.val();
-          unsigned index = io.operand.getNum();
           build.setInsertPoint(defI);
-          names.insert(
-              std::make_pair(tok, build.buildSplice(inputVal, 1, index)));
+          names.insert(std::make_pair(
+              tok, build.buildSplice(inputVal, 1, def.getNum())));
         }
       }
       if (line.starts_with(".outputs")) {

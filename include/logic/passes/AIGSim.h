@@ -52,18 +52,10 @@ public:
     state.clear();
     state.resize(aigRef->graph.bits().numIDs() >> LogicBitRef::ID_SHIFT);
   }
-  void setInput(unsigned i, word_t val) {
-    setState(aigRef->graph.inputs[i].bit, val);
-  }
-  word_t getInput(unsigned i) {
-    return getState(aigRef->graph.inputs[i].bit);
-  }
-
   static bool lec(LogicGraphRef a, LogicGraphRef b) {
-    unsigned numInputs = a->graph.inputs.size();
-    unsigned otherNumInputs = b->graph.inputs.size();
+    unsigned numInputs = a.inputCount();
     unsigned numOutputs = a.outputCount();
-    if (numInputs != otherNumInputs || numOutputs != b.outputCount()) {
+    if (numInputs != b.inputCount() || numOutputs != b.outputCount()) {
       DYNO_DBG(dbgs() << "[LEC] Incompatible AIG");
       return false;
     }
@@ -72,16 +64,19 @@ public:
 
     AIGSim aSim(a);
     AIGSim bSim(b);
+    auto inputPairs = a.inputBits().zip(b.inputBits());
 
     aSim.resetIO();
     bSim.resetIO();
 
     auto &planes = tt_increment_planes<word_t>;
     unsigned numStaticInputs = std::min(unsigned(planes.size()), numInputs);
-    for (unsigned i = 0; i < numStaticInputs; ++i) {
+    for (auto [i, aIn, bIn] : inputPairs.enumerate().flat()) {
+      if (i >= numStaticInputs)
+        break;
       word_t in = planes[i];
-      aSim.setInput(i, in);
-      bSim.setInput(i, in);
+      aSim.setState(aIn, in);
+      bSim.setState(bIn, in);
     }
 
     while (true) {
@@ -98,19 +93,25 @@ public:
           return false;
         }
       }
+      if (numStaticInputs == numInputs)
+        return true;
       // Increment inputs
-      unsigned i = numStaticInputs;
-      for (; i < numInputs; ++i) {
-        word_t v = aSim.getInput(i);
+      bool allSet = true;
+      for (auto [idx, aIn, bIn] : inputPairs.enumerate().flat()) {
+        if (idx < numStaticInputs)
+          continue;
+        word_t v = aSim.getState(aIn);
         bool isSet = bool(v);
         word_t invertedV = ~v;
-        aSim.setInput(i, invertedV);
-        bSim.setInput(i, invertedV);
-        if (!isSet)
+        aSim.setState(aIn, invertedV);
+        bSim.setState(bIn, invertedV);
+        if (!isSet) {
+          allSet = false;
           break;
+        }
       }
       // Toggled all inputs back to 0 -> done!
-      if (i == numInputs)
+      if (allSet)
         return true;
     }
   }

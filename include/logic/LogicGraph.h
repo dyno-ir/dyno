@@ -134,11 +134,6 @@ public:
   template <> auto &getStore<LogicBit>() { return stores.get<0>(); }
 };
 
-struct LogicIO {
-  LogicBitRef bit;
-  OperandRef operand;
-};
-
 class LogicGraph {
 public:
   CoreDialectContext core;
@@ -146,7 +141,6 @@ public:
   LogicGraphContext logic;
   Context ctx;
   BlockRef blockRef;
-  Vec<LogicIO> inputs;
   LogicBitRef zero;
   RemapObjMap<ObjMapVec<LogicBit, unsigned>, LogicBitRef::ID_SHIFT> useCounts;
   CSEDedupeMap dedupeMap;
@@ -206,8 +200,6 @@ public:
       dedupeMap.findOrInsert(newInstr);
     }
 
-    for (auto oldIn : o.inputs)
-      inputs.emplace_back(LogicIO{mapRef(oldIn.bit), oldIn.operand});
     rebuildUseCounts();
   }
 
@@ -254,14 +246,6 @@ public:
     blockRef.append(instr);
     for (auto op : operands)
       ++useCounts[op.nonInverted()];
-    return bit;
-  }
-
-  static OperandRef nullOperand() { return OperandRef{InstrRef{nullref}, 0}; }
-
-  LogicBitRef createInput() {
-    auto bit = createBit();
-    inputs.emplace_back(LogicIO{bit, nullOperand()});
     return bit;
   }
 
@@ -344,7 +328,6 @@ public:
   void reset() {
     dedupeMap.clear();
     ctx.reset();
-    inputs.clear();
     useCounts.clear();
     blockRef = core.createBlock();
     zero = createBit();
@@ -370,10 +353,12 @@ public:
   LogicGraphRef(FatObjRef<LogicGraphObj> ref) : FatObjRef<LogicGraphObj>(ref) {}
   LogicGraphRef(nullref_t) : FatObjRef<LogicGraphObj>(nullref) {}
 
+  auto inputInstrs();
+  auto inputBits();
+  auto inputCount();
   auto outputInstrs();
   auto outputBits();
   auto outputCount();
-  void rebuildInputs();
   void rebuildUseCounts();
   void rebuildCaches();
 };
@@ -412,27 +397,28 @@ public:
   WireRef val() const { return def(0).as<WireRef>(); }
 };
 
-inline void LogicGraphRef::rebuildInputs() {
-  bool found = false;
-  for (auto use : uses()) {
-    if (use.instr().isOpc(LOGIC_GRAPH_INPUT)) {
-      found = true;
-      break;
-    }
-  }
-  if (!found)
-    return;
+inline auto LogicGraphRef::inputInstrs() {
+  return uses()
+      .filter([](OperandRef use) {
+        return use.instr().isOpc(LOGIC_GRAPH_INPUT);
+      })
+      .transform([](size_t, OperandRef use) {
+        return LogicGraphInputIRef{use.instr()};
+      });
+}
 
-  auto &graph = (*this)->graph;
-  graph.inputs.clear();
-  for (auto use : uses()) {
-    auto instr = use.instr();
-    if (!instr.isOpc(LOGIC_GRAPH_INPUT))
-      continue;
-    LogicGraphInputIRef ir{instr};
-    for (auto [i, bit] : Range{ir.bits()}.enumerate())
-      graph.inputs.emplace_back(LogicIO{bit, ir.def(i)});
-  }
+inline auto LogicGraphRef::inputBits() {
+  return inputInstrs()
+      .tf([](LogicGraphInputIRef in) { return in.bits(); })
+      .subranges();
+}
+
+inline auto LogicGraphRef::inputCount() {
+  return inputInstrs()
+      .transform([](size_t, LogicGraphInputIRef in) {
+        return in.getNumBits();
+      })
+      .sum();
 }
 
 inline auto LogicGraphRef::outputInstrs() {
@@ -467,7 +453,6 @@ inline void LogicGraphRef::rebuildUseCounts() {
 }
 
 inline void LogicGraphRef::rebuildCaches() {
-  rebuildInputs();
   rebuildUseCounts();
 }
 
