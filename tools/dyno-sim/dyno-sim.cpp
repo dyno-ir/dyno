@@ -11,6 +11,7 @@
 #include "meta/MetaContext.h"
 #include "op/OpContext.h"
 #include "logic/LogicContext.h"
+#include "logic/passes/LogicDialectPasses.h"
 #include "hw/HWPrinter.h"
 #include "hw/IDs.h"
 #include "hw/Register.h"

@@ -67,12 +67,12 @@ public:
     os << ".model " << modelName << "\n";
 
     os << ".inputs";
-    for (auto io : graph.inputs)
-      os << " " << getName(io.bit);
+    for (auto bit : graphObj.inputBits())
+      os << " " << getName(bit);
     os << "\n";
 
     os << ".outputs";
-    for (unsigned i = 0; i < graph.outputs.size(); ++i)
+    for (auto [i, bit] : graphObj.outputBits().enumerate())
       os << " o" << i;
     os << "\n";
 
@@ -82,8 +82,8 @@ public:
                instr.other(1).as<LogicBitRef>());
     }
 
-    for (auto [outIdx, io] : Range{graph.outputs}.enumerate())
-      printBuf(io.bit, "o" + std::to_string(outIdx));
+    for (auto [outIdx, bit] : graphObj.outputBits().enumerate())
+      printBuf(bit, "o" + std::to_string(outIdx));
 
     os << ".end\n";
   }
@@ -98,13 +98,6 @@ class BLIF_Parser {
 public:
   BLIF_Parser(Context &ctx, StringRef raw) : ctx(ctx), raw(raw) {}
 
-  /*
-    Imports techmapped BLIF. Each gate turns into a standard cell instance.
-    Using instances implies we're using dyno Registers to communicate between
-    instances, which gets weird at times. Alternative would be creating a new
-    type of instance that uses wires and lives inside the processes. Also not
-    and ideal solution though.
-  */
   void parse(LogicGraphRef graphObj) {
     std::string_view line;
     TwoLevelMap<SSOStringRef, HWValue> names;
@@ -115,6 +108,23 @@ public:
     }
 
     HWInstrBuilder build{ctx};
+    auto outputInstrs = graphObj.outputInstrs();
+    InstrRef firstOutputInstr{nullref};
+    if (outputInstrs.begin() != outputInstrs.end())
+      firstOutputInstr = *outputInstrs.begin();
+    auto outputPorts = outputInstrs
+                           .tf([](LogicGraphOutputIRef out) {
+                             return IntRange(out.getNumBits())
+                                 .transform([out](size_t, auto) {
+                                   return InstrRef{out};
+                                 });
+                           })
+                           .subranges();
+    auto inputPorts = graphObj.inputInstrs()
+                          .tf([](LogicGraphInputIRef in) {
+                            return in.defs();
+                          })
+                          .subranges();
 
     Tokenizer tok{raw, "\n\0"};
     auto tokIt = tok.begin();
@@ -134,15 +144,12 @@ public:
         continue;
       if (line.starts_with(".inputs")) {
         auto lineTok = Tokenizer{line, " \n\\\t"};
-        for (auto [i, tok] : Range{lineTok}.drop_front().enumerate()) {
-          auto io = graphObj->graph.inputs[i];
-          auto defI = io.operand.instr();
-          assert(defI.isOpc(LOGIC_GRAPH_INPUT));
+        for (auto [tok, def] : Range{lineTok}.drop_front().zip(inputPorts)) {
+          auto defI = def.instr();
           auto inputVal = LogicGraphInputIRef{defI}.val();
-          unsigned index = io.operand.getNum();
           build.setInsertPoint(defI);
-          names.insert(
-              std::make_pair(tok, build.buildSplice(inputVal, 1, index)));
+          names.insert(std::make_pair(
+              tok, build.buildSplice(inputVal, 1, def.getNum())));
         }
       }
       if (line.starts_with(".outputs")) {
@@ -158,9 +165,7 @@ public:
           outputBitArr.clear();
         };
         auto lineTok = Tokenizer{line, " \n\\\t"};
-        for (auto [i, tok] : Range{lineTok}.drop_front().enumerate()) {
-          auto io = graphObj->graph.outputs[i];
-          auto defI = io.operand.instr();
+        for (auto [tok, defI] : Range{lineTok}.drop_front().zip(outputPorts)) {
           if (lastDefI.getObjID() != defI.getObjID()) {
             if (lastDefI)
               makeConcat();
@@ -179,10 +184,9 @@ public:
       }
 
       if (line.starts_with(".gate")) {
+        assert(firstOutputInstr);
         build.setInsertPoint(
-            HWInstrRef{graphObj->graph.outputs.front().operand.instr()}
-                .parentBlock(ctx)
-                .end());
+            HWInstrRef{firstOutputInstr}.parentBlock(ctx).end());
 
         SmallVec<WireRef, 4> defs;
         SmallVec<WireRef, 8> uses;

@@ -1,4 +1,5 @@
 #include "logic/LogicContext.h"
+#include "logic/passes/LogicDialectPasses.h"
 #include "logic/PrintParse.h"
 #include "dyno/BlockCompare.h"
 #include "dyno/Context.h"

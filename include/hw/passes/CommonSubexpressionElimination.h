@@ -132,7 +132,7 @@ public:
         return true;
       auto def = block.def();
       if (!def)
-        return true;
+        break;
       auto defI = def->instr();
       if (defI.dyn_as<ProcessIRef>())
         break;

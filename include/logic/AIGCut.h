@@ -109,7 +109,7 @@ public:
   };
 
 private:
-  LogicGraph &aig;
+  LogicGraphRef aigRef;
   Config config;
   RemapObjMap<ObjMapVec<LogicBit, SmallVec<AIGCut, 8>>, LogicBitRef::ID_SHIFT>
       cuts;
@@ -242,7 +242,7 @@ private:
           continue;
         }
         newCut.finalize();
-        newCut.updateCost(aig);
+        newCut.updateCost(aigRef->graph);
         int r = insertCut(node, newCut);
         if (r == -1)
           continue;
@@ -271,21 +271,21 @@ private:
   }
 
 public:
-  AIGCutGenerator(LogicGraph &aig) : aig(aig) {}
-  AIGCutGenerator(LogicGraph &aig, const Config &config)
-      : aig(aig), config(config) {}
+  AIGCutGenerator(LogicGraphRef aigRef) : aigRef(aigRef) {}
+  AIGCutGenerator(LogicGraphRef aigRef, const Config &config)
+      : aigRef(aigRef), config(config) {}
 
   void run() {
     assert(config.numMaxLeaves <= AIGCut::MaxCut);
     cuts.clear();
-    cuts.resize(aig.bits().numIDs() >> LogicBitRef::ID_SHIFT);
-    auto &zeroCut = cuts[aig.getZero()].emplace_back();
+    cuts.resize(aigRef->graph.bits().numIDs() >> LogicBitRef::ID_SHIFT);
+    auto &zeroCut = cuts[aigRef->graph.getZero()].emplace_back();
     zeroCut.truth = TruthTable::zero();
-    for (auto [in, op] : aig.inputs) {
+    for (auto in : aigRef.inputBits()) {
       auto &inCut = cuts[in].emplace_back(in);
       inCut.truth = TruthTable::identity(0);
     }
-    for (auto instr : aig.block()) {
+    for (auto instr : aigRef->graph.block()) {
       computeCuts(instr.def().as<LogicBitRef>());
     }
   }

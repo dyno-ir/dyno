@@ -1,6 +1,7 @@
 
 
 #include "logic/LogicContext.h"
+#include "logic/passes/LogicDialectPasses.h"
 #include "hw/HWContext.h"
 #include "hw/HWParser.h"
 #include "hw/HWPrinter.h"
