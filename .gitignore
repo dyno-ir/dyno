@@ -23,3 +23,4 @@
 .*.sw?
 .sw?
 *.pyc
+__pycache__/

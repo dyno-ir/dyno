@@ -21,6 +21,7 @@
 #include "support/Tuple.h"
 #include "support/Utility.h"
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <regex>
 #include <type_traits>
@@ -386,7 +387,10 @@ class ABCPass : public Pass<ABCPass> {
           ("ABC command failed with status " + std::to_string(abcStatus))
               .c_str());
 #else
-    system(("yosys-abc -q \"" + cmd + "\"").c_str());
+    const char *abcPath = std::getenv("DYNO_ABC_PATH");
+    if (!abcPath)
+      report_fatal_error("DYNO_ABC_PATH is not set");
+    system(("\"" + std::string(abcPath) + "\" -q \"" + cmd + "\"").c_str());
 #endif
 
     MMap mappedFile{"mapped.blif"};
