@@ -13,9 +13,21 @@
 #define DYNO_QUOTE_6(x, ...) DYNO_STR(x), DYNO_QUOTE_5(__VA_ARGS__)
 #define DYNO_QUOTE_7(x, ...) DYNO_STR(x), DYNO_QUOTE_6(__VA_ARGS__)
 #define DYNO_QUOTE_8(x, ...) DYNO_STR(x), DYNO_QUOTE_7(__VA_ARGS__)
+#define DYNO_QUOTE_9(x, ...) DYNO_STR(x), DYNO_QUOTE_8(__VA_ARGS__)
+#define DYNO_QUOTE_10(x, ...) DYNO_STR(x), DYNO_QUOTE_9(__VA_ARGS__)
+#define DYNO_QUOTE_11(x, ...) DYNO_STR(x), DYNO_QUOTE_10(__VA_ARGS__)
+#define DYNO_QUOTE_12(x, ...) DYNO_STR(x), DYNO_QUOTE_11(__VA_ARGS__)
+#define DYNO_QUOTE_13(x, ...) DYNO_STR(x), DYNO_QUOTE_12(__VA_ARGS__)
+#define DYNO_QUOTE_14(x, ...) DYNO_STR(x), DYNO_QUOTE_13(__VA_ARGS__)
+#define DYNO_QUOTE_15(x, ...) DYNO_STR(x), DYNO_QUOTE_14(__VA_ARGS__)
+#define DYNO_QUOTE_16(x, ...) DYNO_STR(x), DYNO_QUOTE_15(__VA_ARGS__)
 
-#define _DYNO_VA_COUNT(_1, _2, _3, _4, _5, _6, _7, _8, N, ...) N
-#define DYNO_VA_COUNT(...) _DYNO_VA_COUNT(__VA_ARGS__, 8, 7, 6, 5, 4, 3, 2, 1)
+#define _DYNO_VA_COUNT(_1, _2, _3, _4, _5, _6, _7, _8, _9, _10, _11, _12, _13, \
+                       _14, _15, _16, N, ...)                                  \
+  N
+#define DYNO_VA_COUNT(...)                                                     \
+  _DYNO_VA_COUNT(__VA_ARGS__, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, \
+                 2, 1)
 
 #define DYNO_VA_MACRO(NAME, ...)                                               \
   DYNO_CAT(NAME##_, DYNO_VA_COUNT(__VA_ARGS__))(__VA_ARGS__)

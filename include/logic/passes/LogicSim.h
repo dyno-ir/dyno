@@ -1,37 +1,65 @@
 #pragma once
 
+#include "dyno/ObjMap.h"
 #include "logic/LogicGraph.h"
 #include "support/Debug.h"
-#include "dyno/ObjMap.h"
 #include "support/TruthTable.h"
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <iterator>
 #include <print>
 
 namespace dyno {
 
-template <std::unsigned_integral Word> class AIGSim {
-  LogicGraph &aig;
+template <std::unsigned_integral Word> class LogicSim {
+  LogicGraph &graph;
   RemapObjMap<ObjMapVec<LogicBit, Word>, LogicBitRef::ID_SHIFT> state;
 
 public:
   using word_t = Word;
 
-  AIGSim(LogicGraph &aig) : aig(aig) {
-    state.resize(aig.bits().numIDs() >> LogicBitRef::ID_SHIFT);
+  LogicSim(LogicGraph &graph) : graph(graph) {
+    state.resize(graph.bits().numIDs() >> LogicBitRef::ID_SHIFT);
+  }
+
+  static word_t apply(DialectOpcode opc, ArrayRef<word_t> ins) {
+    switch (*opc) {
+    case *OP_AND: {
+      word_t res = ~word_t(0);
+      for (word_t in : ins)
+        res &= in;
+      return res;
+    }
+    case *OP_XOR: {
+      word_t res = 0;
+      for (word_t in : ins)
+        res ^= in;
+      return res;
+    }
+    case *LOGIC_MUX:
+      return (ins[0] & ins[1]) | (~ins[0] & ins[2]);
+    case *LOGIC_MAJ:
+      return (ins[0] & ins[1]) | (ins[0] & ins[2]) | (ins[1] & ins[2]);
+    default:
+      dyno_unreachable("unsupported logic graph gate");
+    }
   }
 
   void run() {
-    for (auto node : aig.gates())
-      runGate(node);
+    for (InstrRef instr : graph.block())
+      runGate(instr.def(0).as<LogicBitRef>());
   }
 
   word_t runGate(LogicBitRef node) {
-    assert(node.isGate());
     auto def = node.defI();
-    word_t res = getState(def.other(0).as<LogicBitRef>()) &
-                 getState(def.other(1).as<LogicBitRef>());
+    std::array<word_t, 3> ins;
+    size_t numOps = def.getNumOthers();
+    assert(numOps <= ins.size());
+    for (size_t i = 0; i < numOps; ++i)
+      ins[i] = getState(def.other(i).as<LogicBitRef>());
+    word_t res =
+        apply(def.getDialectOpcode(), ArrayRef<word_t>{ins.data(), numOps});
     setState(node, res);
     return res;
   }
@@ -49,25 +77,25 @@ public:
 
   void resetIO() {
     state.clear();
-    state.resize(aig.bits().numIDs() >> LogicBitRef::ID_SHIFT);
+    state.resize(graph.bits().numIDs() >> LogicBitRef::ID_SHIFT);
   }
-  void setInput(unsigned i, word_t val) { setState(aig.inputs[i].bit, val); }
-  word_t getInput(unsigned i) { return getState(aig.inputs[i].bit); }
-  word_t getOutput(unsigned i) { return getState(aig.outputs[i].bit); }
+  void setInput(unsigned i, word_t val) { setState(graph.inputs[i].bit, val); }
+  word_t getInput(unsigned i) { return getState(graph.inputs[i].bit); }
+  word_t getOutput(unsigned i) { return getState(graph.outputs[i].bit); }
 
   static bool lec(LogicGraph &a, LogicGraph &b) {
     unsigned numInputs = a.inputs.size();
     unsigned otherNumInputs = b.inputs.size();
     if (numInputs != otherNumInputs || a.outputs.size() != b.outputs.size()) {
-      DYNO_DBG(dbgs() << "[LEC] Incompatible AIG");
+      DYNO_DBG(dbgs() << "[LEC] Incompatible logic graph");
       return false;
     }
     unsigned numOutputs = a.outputs.size();
     if (numInputs == 0 || numOutputs == 0)
       return true;
 
-    AIGSim aSim(a);
-    AIGSim bSim(b);
+    LogicSim aSim(a);
+    LogicSim bSim(b);
 
     aSim.resetIO();
     bSim.resetIO();

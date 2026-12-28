@@ -62,6 +62,25 @@ class LowerTseitinPass : public Pass<LowerTseitinPass> {
     return gate;
   }
 
+  void encodeMAJ(SATLit gate, ArrayRef<SATLit> ins) {
+    for (uint32_t skip = 0; skip < 3; ++skip) {
+      SATLit lhs = ins[(skip + 1) % 3];
+      SATLit rhs = ins[(skip + 2) % 3];
+      build.buildClauseDef({-lhs, -rhs, gate});
+      build.buildClauseDef({lhs, rhs, -gate});
+    }
+  }
+
+  void encodeMUX(SATLit gate, ArrayRef<SATLit> ins) {
+    SATLit sel = ins[0];
+    build.buildClauseDef({-sel, -ins[1], gate});
+    build.buildClauseDef({-sel, ins[1], -gate});
+    build.buildClauseDef({sel, -ins[2], gate});
+    build.buildClauseDef({sel, ins[2], -gate});
+    build.buildClauseDef({-ins[1], -ins[2], gate});
+    build.buildClauseDef({ins[1], ins[2], -gate});
+  }
+
   SATLit getNodeLit(LogicBitRef bit) {
     SATLit lit = nodeLits[bit];
     return bit.invert() ? -lit : lit;
@@ -90,7 +109,22 @@ class LowerTseitinPass : public Pass<LowerTseitinPass> {
         ops.push_back(getNodeLit(op.as<LogicBitRef>()));
       SATLit gate = build.buildVar().getLit();
       nodeLits.get_ensure(instr.def(0).as<LogicBitRef>()) = gate;
-      encodeAND(gate, ops);
+      switch (*instr.getDialectOpcode()) {
+      case *OP_AND:
+        encodeAND(gate, ops);
+        break;
+      case *OP_XOR:
+        encodeXOR(gate, ops);
+        break;
+      case *LOGIC_MAJ:
+        encodeMAJ(gate, ops);
+        break;
+      case *LOGIC_MUX:
+        encodeMUX(gate, ops);
+        break;
+      default:
+        dyno_unreachable("unsupported logic graph gate");
+      }
     }
 
     while (graphRef.getNumUses()) {
@@ -136,6 +170,15 @@ class LowerTseitinPass : public Pass<LowerTseitinPass> {
     SATLit rhs = implies.getRHS().getLit();
     SATLit gate = build.buildMovedVarDef(implies.result()).getLit();
     encodeAND(-gate, {lhs, -rhs});
+  }
+
+  void lowerUnaryCounter(SATUnaryCounterIRef counter) {
+    SATLit prev = build.buildMovedVarDef(counter.atLeast(1)).getLit();
+    for (uint32_t count = 2; count <= counter.getMaxCount(); ++count) {
+      SATLit cur = build.buildMovedVarDef(counter.atLeast(count)).getLit();
+      build.buildClauseDef({-cur, prev});
+      prev = cur;
+    }
   }
 
   void lowerSeqCounter(SATSeqCounterIRef counter) {
@@ -205,6 +248,9 @@ public:
         break;
       case *DMT_SEQ_COUNTER:
         lowerSeqCounter(bodyInstr);
+        break;
+      case *DMT_UNARY_COUNTER:
+        lowerUnaryCounter(bodyInstr);
         break;
       case *LOGIC_GRAPH_DEF:
         lowerGraph(bodyInstr);

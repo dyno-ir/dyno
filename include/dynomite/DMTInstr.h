@@ -85,11 +85,26 @@ public:
   auto getIns() { return ins().as<SATVarRef>(); }
   uint32_t getNumIns() const { return getNumOthers() - 1; }
   OperandRef atLeast(uint32_t count, uint32_t inCount) const {
-    assert(count && count <= getMaxCount() && inCount && inCount <= getNumIns());
+    assert(count && count <= getMaxCount() && inCount &&
+           inCount <= getNumIns());
     return def((count - 1) * getNumIns() + inCount - 1);
   }
   SATVarRef getAtLeast(uint32_t count, uint32_t ins) const {
     return atLeast(count, ins)->as<SATVarRef>();
+  }
+};
+
+class SATUnaryCounterIRef : public OpcodeInstrRef<InstrRef, DMT_UNARY_COUNTER> {
+public:
+  using OpcodeInstrRef::OpcodeInstrRef;
+
+  uint32_t getMaxCount() const { return getNumDefs(); }
+  OperandRef atLeast(uint32_t count) const {
+    assert(count && count <= getMaxCount());
+    return def(count - 1);
+  }
+  SATVarRef getAtLeast(uint32_t count) const {
+    return atLeast(count)->as<SATVarRef>();
   }
 };
 

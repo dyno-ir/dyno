@@ -1373,6 +1373,9 @@ public:
   template <typename T> constexpr It find(T &&val) {
     return std::find(begin(), end(), val);
   }
+  template <typename T> constexpr bool contains(T &&val) {
+    return find(val) != end();
+  }
   template <typename T> constexpr std::optional<size_t> find_idx(T &&val) {
     if constexpr (std::is_same_v<iterator_category,
                                  std::random_access_iterator_tag>) {

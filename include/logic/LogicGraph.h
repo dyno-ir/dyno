@@ -150,6 +150,7 @@ public:
   Vec<LogicIO> outputs;
   LogicBitRef zero;
   RemapObjMap<ObjMapVec<LogicBit, unsigned>, LogicBitRef::ID_SHIFT> useCounts;
+  RemapObjMap<ObjMapVec<LogicBit, unsigned>, LogicBitRef::ID_SHIFT> heights;
   CSEDedupeMap dedupeMap;
 
   LogicGraph(SymbolStore *symbols = nullptr) : core(symbols), dedupeMap(ctx) {
@@ -210,6 +211,7 @@ public:
     for (auto oldOut : o.outputs)
       outputs.emplace_back(LogicIO{mapRef(oldOut.bit), oldOut.operand});
     rebuildUseCounts();
+    rebuildHeights();
   }
 
   LogicGraph &operator=(const LogicGraph &) = delete;
@@ -223,6 +225,7 @@ public:
   LogicBitRef createBit() {
     auto bit = bits().create();
     useCounts.ensure(bit);
+    heights.ensure(bit);
     return bit;
   }
 
@@ -235,7 +238,7 @@ public:
   }
   LogicBitRef getOne() { return getZero().inverted(); }
 
-  LogicBitRef createGate(DialectOpcode opc, ArrayRef<LogicBitRef> operands) {
+  LogicBitRef createGateRaw(DialectOpcode opc, ArrayRef<LogicBitRef> operands) {
     auto bit = createBit();
     auto instr = instrs().create(1 + operands.size(), opc);
     {
@@ -253,8 +256,12 @@ public:
     }
 
     blockRef.append(instr);
-    for (auto op : operands)
+    unsigned height = 0;
+    for (auto op : operands) {
       ++useCounts[op.nonInverted()];
+      height = std::max(height, getHeight(op));
+    }
+    heights[bit] = height + 1;
     return bit;
   }
 
@@ -281,6 +288,7 @@ public:
   }
 
   unsigned getUseCount(LogicBitRef ref) { return useCounts[ref.nonInverted()]; }
+  unsigned getHeight(LogicBitRef ref) { return heights[ref.nonInverted()]; }
 
   LogicBitRef simplifyAND(LogicBitRef lhs, LogicBitRef rhs) {
     if (lhs == rhs)
@@ -296,19 +304,100 @@ public:
     return nullref;
   }
 
-  void simplifyMulti(SmallVecImpl<LogicBitRef> &multi) {
-    std::sort(multi.begin(), multi.end());
-    if (multi.size() < 3)
-      return;
-    unsigned iOut = 0;
-    for (unsigned i = 1; i < multi.size(); ++i) {
-      auto simple = simplifyAND(multi[iOut], multi[i]);
-      if (simple)
-        multi[iOut] = simple;
-      else
-        multi[++iOut] = multi[i];
+  bool normalizeGate(DialectOpcode opc, MutArrayRef<LogicBitRef> ops) {
+    bool inverted = false;
+    switch (*opc) {
+    case *OP_AND:
+      break;
+    case *OP_XOR:
+      for (LogicBitRef &op : ops) {
+        inverted ^= op.invert();
+        op = op.nonInverted();
+      }
+      break;
+    case *LOGIC_MAJ:
+      inverted = ops[0].invert() + ops[1].invert() + ops[2].invert() >= 2;
+      if (inverted)
+        for (LogicBitRef &op : ops)
+          op = op.inverted();
+      break;
+    case *LOGIC_MUX:
+      if (ops[0].invert()) {
+        ops[0] = ops[0].inverted();
+        std::swap(ops[1], ops[2]);
+      }
+      inverted = ops[1].invert();
+      if (inverted) {
+        ops[1] = ops[1].inverted();
+        ops[2] = ops[2].inverted();
+      }
+      return inverted;
+    default:
+      dyno_unreachable("unsupported logic graph gate");
     }
-    multi.downsize(iOut + 1);
+    std::sort(ops.begin(), ops.end());
+    return inverted;
+  }
+
+  void simplifyGate(DialectOpcode opc, SmallVecImpl<LogicBitRef> &ops) {
+    switch (*opc) {
+    case *OP_AND: {
+      unsigned iOut = 0;
+      for (LogicBitRef op : ops) {
+        if (op == getOne())
+          continue;
+        LogicBitRef simple = iOut ? simplifyAND(ops[iOut - 1], op) : nullref;
+        if (simple)
+          ops[iOut - 1] = simple;
+        else
+          ops[iOut++] = op;
+      }
+      ops.downsize(iOut);
+      if (ops.empty())
+        ops.push_back(getOne());
+      return;
+    }
+    case *OP_XOR: {
+      unsigned iOut = 0;
+      for (LogicBitRef op : ops) {
+        if (op == getZero())
+          continue;
+        if (iOut && ops[iOut - 1] == op)
+          --iOut;
+        else
+          ops[iOut++] = op;
+      }
+      ops.downsize(iOut);
+      if (ops.empty())
+        ops.push_back(getZero());
+      return;
+    }
+    case *LOGIC_MAJ:
+      if (ops[0] == ops[1] || ops[1] == ops[2])
+        ops[0] = ops[1];
+      else if (ops[0] == ops[1].inverted())
+        ops[0] = ops[2];
+      else if (ops[1] != ops[2].inverted())
+        return;
+      ops.downsize(1);
+      return;
+    case *LOGIC_MUX:
+      if (ops[1] != ops[2] && ops[0] != getZero())
+        return;
+      ops[0] = ops[2];
+      ops.downsize(1);
+      return;
+    default:
+      dyno_unreachable("unsupported logic graph gate");
+    }
+  }
+
+  LogicBitRef createGate(DialectOpcode opc, ArrayRef<LogicBitRef> operands) {
+    SmallVec<LogicBitRef, 3> ops{Range{operands}};
+    bool inverted = normalizeGate(opc, ops);
+    simplifyGate(opc, ops);
+    LogicBitRef res = ops.size() == 1 ? ops[0] : createGateRaw(opc, ops);
+    return inverted ? res.inverted() : res;
   }
 
   LogicBitRef createAND(LogicBitRef lhs, LogicBitRef rhs) {
@@ -316,7 +405,7 @@ public:
       return simple;
     if (rhs < lhs)
       std::swap(lhs, rhs);
-    return createGate(OP_AND, {lhs, rhs});
+    return createGateRaw(OP_AND, {lhs, rhs});
   }
   LogicBitRef createNAND(LogicBitRef lhs, LogicBitRef rhs) {
     return createAND(lhs, rhs).inverted();
@@ -340,6 +429,19 @@ public:
     return createOR(createAND(sel, trueV), createAND(sel.inverted(), falseV));
   }
 
+  void removeDeadGates() {
+    SmallVec<InstrRef, 64> gateInstrs;
+    for (InstrRef instr : block())
+      gateInstrs.push_back(instr);
+    for (InstrRef instr : Range{gateInstrs}.reverse()) {
+      if (useCounts[instr.def(0).as<LogicBitRef>().nonInverted()])
+        continue;
+      for (auto op : instr.others())
+        --useCounts[op.as<LogicBitRef>().nonInverted()];
+      ctx.destroyInstr(instr);
+    }
+  }
+
   void rebuildUseCounts() {
     useCounts.clear();
     useCounts.resize(bits().numIDs() >> LogicBitRef::ID_SHIFT);
@@ -350,12 +452,24 @@ public:
       ++useCounts[io.bit.nonInverted()];
   }
 
+  void rebuildHeights() {
+    heights.clear();
+    heights.resize(bits().numIDs() >> LogicBitRef::ID_SHIFT);
+    for (auto instr : block()) {
+      unsigned height = 0;
+      for (auto op : instr.others())
+        height = std::max(height, getHeight(op.as<LogicBitRef>()));
+      heights[instr.def(0).as<LogicBitRef>()] = height + 1;
+    }
+  }
+
   void reset() {
     dedupeMap.clear();
     ctx.reset();
     inputs.clear();
     outputs.clear();
     useCounts.clear();
+    heights.clear();
     blockRef = core.createBlock();
     zero = createBit();
     assert(zero.idx() == 0);
@@ -383,6 +497,7 @@ public:
   void rebuildInputs();
   void rebuildOutputs();
   void rebuildUseCounts();
+  void rebuildHeights();
   void rebuildCaches();
 };
 
@@ -467,10 +582,13 @@ inline void LogicGraphRef::rebuildUseCounts() {
   (*this)->graph.rebuildUseCounts();
 }
 
+inline void LogicGraphRef::rebuildHeights() { (*this)->graph.rebuildHeights(); }
+
 inline void LogicGraphRef::rebuildCaches() {
   rebuildInputs();
   rebuildOutputs();
   rebuildUseCounts();
+  rebuildHeights();
 }
 
 template <> struct ObjTraits<LogicGraphObj> {

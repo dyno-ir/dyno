@@ -1,8 +1,8 @@
 #pragma once
 
+#include "dyno/ObjMap.h"
 #include "logic/LogicGraph.h"
 #include "support/Debug.h"
-#include "dyno/ObjMap.h"
 #include "support/TempBind.h"
 #include <algorithm>
 #include <cassert>
@@ -56,8 +56,7 @@ public:
     auto node = newAig->createAND(lhs, rhs);
     remap.insert(old, node);
     height.get_ensure(node.nonInverted()) =
-        1 + std::max(height[lhs.nonInverted()],
-                     height[rhs.nonInverted()]);
+        1 + std::max(height[lhs.nonInverted()], height[rhs.nonInverted()]);
     return node;
   }
 
@@ -94,7 +93,8 @@ public:
       return;
     auto multi = findMulti(root);
     DYNO_DBGV(dbgs() << "[Balance] Multigate " << Range{multi});
-    aig.simplifyMulti(multi);
+    aig.normalizeGate(OP_AND, multi);
+    aig.simplifyGate(OP_AND, multi);
     DYNO_DBGV(dbgs() << " simplified to " << Range{multi} << '\n');
     for (auto node : multi)
       balanceImpl(node);

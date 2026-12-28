@@ -16,6 +16,8 @@ HEADER
 ADD_OP(GRAPH_DEF, {.noCSE = true})
 ADD_OP(GRAPH_INPUT, {.noCSE = true})
 ADD_OP(GRAPH_OUTPUT, {.noCSE = true})
+ADD_OP(MAJ)
+ADD_OP(MUX)
 
 FOOTER
 

@@ -224,14 +224,79 @@ public:
           return std::pair{var, negated};
     return std::nullopt;
   }
+};
+
+class CareTruthTable {
+public:
+  TruthTable truth;
+  TruthTable care;
+
+  constexpr bool isCare(unsigned row) const { return care.term(row); }
+  constexpr bool isDC(unsigned row) const { return !care.term(row); }
+
+  constexpr bool matches(const CareTruthTable &other) const {
+    return ((truth ^ other.truth) & care & other.care) == TruthTable::zero();
+  }
+
+  constexpr bool matches(TruthTable tt) const {
+    return ((truth ^ tt) & care) == TruthTable::zero();
+  }
+
+  constexpr CareTruthTable replicate(unsigned numVars) const {
+    return {truth.replicate(numVars), care.replicate(numVars)};
+  }
+
+  constexpr CareTruthTable negateVar(unsigned var) const {
+    return {truth.negateVar(var), care.negateVar(var)};
+  }
+
+  constexpr CareTruthTable swapVarsLoHi(unsigned lo, unsigned hi) const {
+    return {truth.swapVarsLoHi(lo, hi), care.swapVarsLoHi(lo, hi)};
+  }
+
+  constexpr std::optional<bool> findConst() const {
+    if (matches(TruthTable::zero()))
+      return false;
+    if (matches(TruthTable::one()))
+      return true;
+    return std::nullopt;
+  }
+
+  constexpr std::optional<std::pair<unsigned, bool>>
+  findIdentity(unsigned numVars) const {
+    for (unsigned var = 0; var < numVars; ++var)
+      for (bool negated : {false, true})
+        if (matches(negated ? ~TruthTable::identity(var)
+                            : TruthTable::identity(var)))
+          return std::pair{var, negated};
+    return std::nullopt;
+  }
+
+  constexpr unsigned findSupport(unsigned numVars) const {
+    unsigned varMask = 0;
+    for (unsigned var = 0; var < numVars; ++var)
+      if (!matches(negateVar(var)))
+        varMask |= bit_mask<unsigned>(var);
+    return varMask;
+  }
+
+  constexpr unsigned findMinDepth(unsigned numVars, unsigned arity) const {
+    unsigned support = std::popcount(findSupport(numVars));
+    unsigned depth = 0;
+    for (unsigned reach = 1; reach < support; reach *= arity)
+      ++depth;
+    return depth;
+  }
 
   SmallVec<std::pair<unsigned, unsigned>, 16>
   findSymmetric(unsigned numVars) const {
     SmallVec<std::pair<unsigned, unsigned>, 16> pairs;
     for (unsigned hi = 1; hi < numVars; ++hi)
-      for (unsigned lo = 0; lo < hi; ++lo)
-        if (swapVarsLoHi(lo, hi) == *this)
+      for (unsigned lo = 0; lo < hi; ++lo) {
+        CareTruthTable swapped = swapVarsLoHi(lo, hi);
+        if (swapped.care == care && matches(swapped))
           pairs.emplace_back(lo, hi);
+      }
     return pairs;
   }
 };

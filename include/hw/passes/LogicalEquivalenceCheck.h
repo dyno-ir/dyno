@@ -50,8 +50,8 @@ class LogicalEquivalenceCheckPass : public Pass<LogicalEquivalenceCheckPass> {
         report_fatal_error(ctx, testPort, "port differs");
       if (!modelPort.isOpc(HW_INPUT_REGISTER_DEF))
         continue;
-      uint32_t base = addVars(*modelPort.getNumBits());
-      build.buildVarDef({bits.data() + base, *modelPort.getNumBits()});
+      uint32_t base = bits.size();
+      build.buildVars(bits, *modelPort.getNumBits());
       regBits.get_ensure(modelPort.oref()) = base;
       regBits.get_ensure(testPort.oref()) = base;
     }

@@ -24,7 +24,8 @@ using DMTOpcode = SpecificDialectOpcode<DialectID{DIALECT_DYNOMITE}>;
   x(ASSERT_UNSAT) \
   x(IMPLIES) \
   x(CARDINALITY) \
-  x(SEQ_COUNTER)
+  x(SEQ_COUNTER) \
+  x(UNARY_COUNTER)
 // clang-format on
 
 #define ENUM_EXPAND(name, ident, idx) ident = idx,

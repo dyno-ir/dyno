@@ -5,7 +5,9 @@
 #include "hw/HWInstr.h"
 #include "hw/HWValue.h"
 #include "support/Bits.h"
+#include "support/TruthTable.h"
 #include <bit>
+#include <optional>
 namespace dyno {
 
 class LUTInstrRef : public OpcodeInstrRef<HWInstrRef, HW_LUT> {
@@ -20,6 +22,24 @@ public:
   ConstantRef truthTable() { return other(0).as<ConstantRef>(); }
   auto inputs() { return others().drop_front().as<HWValue>(); }
   WireRef output() { return def()->as<WireRef>(); }
+
+  std::optional<CareTruthTable> getTruthTable() {
+    ConstantRef table = truthTable();
+    uint32_t numIns = inputs().size();
+    if (numIns > TruthTable::MaxVars ||
+        table.getNumBits() != TruthTable::size(numIns))
+      return std::nullopt;
+    CareTruthTable res;
+    for (uint32_t row = 0; row < table.getNumBits(); ++row) {
+      FourState val = table.getBit(row);
+      if (val.isUnk())
+        continue;
+      res.care.term(row).set();
+      if (val == FourState::S1)
+        res.truth.term(row).set();
+    }
+    return res.replicate(numIns);
+  }
 };
 
 class LUTMutInstr : public MutInstr<FatDynObjRef<>> {

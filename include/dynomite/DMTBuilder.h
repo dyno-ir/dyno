@@ -31,6 +31,13 @@ public:
     return buildInstrRaw(DMT_VAR_DEF, vars).instr();
   }
 
+  SATVarDefIRef buildVars(SmallVecImpl<SATVarRef> &vars, uint32_t num) {
+    size_t base = vars.size();
+    for (uint32_t i = 0; i < num; ++i)
+      vars.push_back(ctx.getStore<SATVar>().create());
+    return buildVarDef(ArrayRef<SATVarRef>{vars.begin() + base, vars.end()});
+  }
+
   SATVarRef buildVar() {
     SATVarRef var = ctx.getStore<SATVar>().create();
     buildVarDef({var});
@@ -59,6 +66,18 @@ public:
                ArrayRef<FatDynObjRef<>>{ConstantRef{32, maxCount, 0, 0}},
                ins.size())
         .addRefs(ins)
+        .instr();
+  }
+
+  SATUnaryCounterIRef buildUnaryCounter(SmallVecImpl<SATVarRef> &atLeast,
+                                        uint32_t maxCount) {
+    size_t base = atLeast.size();
+    for (uint32_t i = 0; i < maxCount; ++i)
+      atLeast.push_back(ctx.getStore<SATVar>().create());
+    return buildInstrRaw(
+               DMT_UNARY_COUNTER,
+               ArrayRef<SATVarRef>{atLeast.begin() + base, atLeast.end()},
+               ArrayRef<SATVarRef>{})
         .instr();
   }
 
