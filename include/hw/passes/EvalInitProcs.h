@@ -25,7 +25,6 @@ class EvalInitProcsPass : public Pass<EvalInitProcsPass> {
     std::ostringstream combinedOS;
     HWInterpreter interp{ctx, mod, combinedOS, combinedOS};
     interp.setup();
-    interp.trace = 0;
     // todo: timeout
     interp.initialEval();
 

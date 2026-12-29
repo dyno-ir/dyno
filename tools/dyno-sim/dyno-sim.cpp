@@ -198,7 +198,7 @@ int main(int argc, char **argv) {
   interpreter.fstWriter.emplace(ctx, "trace.fst");
   interpreter.setup();
   interpreter.fstInitHierarchy();
-  interpreter.trace = true;
+  interpreter.tracePrinter.emplace(ctx, dbgs());
 
   handler = new VPIHandler;
   handler->ctx = &ctx;

@@ -90,8 +90,6 @@ public:
       interp.fstInitHierarchy();
     }
 #endif
-
-    interp.trace = false;
   }
 
   void eval() { interp.eval(); }

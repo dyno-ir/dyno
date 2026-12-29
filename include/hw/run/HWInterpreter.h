@@ -67,6 +67,7 @@ public:
   EvalStack evalStack;
   struct DeferredStore {
     StoreIRef store;
+    ProcessIRef proc;
     uint32_t addr;
     BigInt value;
   };
@@ -83,7 +84,7 @@ public:
   SmallDenseSet<ObjRef<Trigger>, 4> firedTriggers;
   std::optional<Range<InstrRef::iterator>> loopYieldVals;
 
-  bool trace = false;
+  std::optional<HWCtxPrinter> tracePrinter;
 
   struct Config {
     bool undefAddressInsertIsNOP = false;
@@ -450,10 +451,10 @@ public:
     case *HW_STORE_DEFER: {
       auto store = instr.as<StoreIRef>();
       auto addr = evalAddress(store.addr());
+      ProcessIRef proc = store.parentProc(ctx);
 
       TriggerIRef trig = store.trigger();
       if (!trig) {
-        auto proc = store.parentProc(ctx).as<ProcessIRef>();
         if (proc.getNumOthers() < 1 || !proc.other(0)->is<TriggerRef>())
           abort();
         trig = proc.other(0)->as<TriggerRef>().iref();
@@ -461,7 +462,7 @@ public:
       if (!addr) {
         break;
       }
-      deferredStores[trig.oref()].emplace_back(store, *addr,
+      deferredStores[trig.oref()].emplace_back(store, proc, *addr,
                                                getValue(store.value()));
       break;
     }
@@ -807,17 +808,16 @@ public:
   }
 
   void evalBlock(BlockRef block) {
-    HWCtxPrinter print{ctx, dbgs()};
     for (auto instr : block) {
       runInstr(instr);
-      if (trace) {
+      if (tracePrinter) {
         for (auto [back, def] : instr.defs().mark_back()) {
           if (!def->is<WireRef>())
             continue;
           dbgs() << wireVals[def->as<WireRef>()];
           dbgs() << (back ? " <- " : ", ");
         }
-        print.printInstr(instr, true, false);
+        tracePrinter->printInstr(instr, true, false);
       }
 
       bool debug = 0;
@@ -846,8 +846,7 @@ public:
       if (!ctx.getStore<Trigger>().exists(trig))
         continue;
       for (auto it = stores.begin(); it != stores.end();) {
-        auto &store = *it;
-        if (HWInstrRef{store.store}.parentProc(ctx) == proc)
+        if (it->proc == proc)
           it = stores.erase(it);
         else
           ++it;
@@ -979,14 +978,16 @@ public:
   };
 
   void evalPrint() {
-    auto oldTrace = trace;
-    trace = true;
+    bool wasTracing = tracePrinter.has_value();
+    if (!wasTracing)
+      tracePrinter.emplace(ctx, dbgs());
     std::print(os, "Evaluating module with:\n");
     dumpRegs();
     eval();
     std::print(os, "Finished eval. Results:\n");
     dumpRegs();
-    trace = oldTrace;
+    if (!wasTracing)
+      tracePrinter.reset();
   }
 
   void setReg(unsigned i, BigInt b) {

@@ -8,4 +8,4 @@
 	path = test/dyno-sv-test
 	url = ../dyno-sv-test.git
 	update = none
-	ignore = all
+	ignore = dirty

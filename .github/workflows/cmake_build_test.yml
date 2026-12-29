@@ -30,11 +30,6 @@ jobs:
         # Install Clang, then manually install the matching libc++ headers and ccache
         sudo ./llvm.sh ${{ env.LLVM_VER }}
         sudo apt-get install -y libc++-${{ env.LLVM_VER }}-dev libc++abi-${{ env.LLVM_VER }}-dev ccache yosys binutils-riscv64-unknown-elf gcc-riscv64-unknown-elf device-tree-compiler
-        sudo ln -sf /usr/bin/riscv64-unknown-elf-as /usr/local/bin/riscv32-elf-as
-        sudo ln -sf /usr/bin/riscv64-unknown-elf-gcc /usr/local/bin/riscv32-elf-gcc
-        sudo ln -sf /usr/bin/riscv64-unknown-elf-objcopy /usr/local/bin/riscv32-elf-objcopy
-        printf '#!/bin/sh\nexec /usr/bin/riscv64-unknown-elf-ld -m elf32lriscv "$@"\n' | sudo tee /usr/local/bin/riscv32-elf-ld >/dev/null
-        sudo chmod +x /usr/local/bin/riscv32-elf-ld
 
     - name: Restore ccache
       uses: actions/cache/restore@v4

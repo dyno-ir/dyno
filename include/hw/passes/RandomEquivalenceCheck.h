@@ -70,7 +70,8 @@ private:
     testInterp.fstInitHierarchy();
 #endif
 
-    testInterp.trace = config.trace;
+    if (config.trace)
+      testInterp.tracePrinter.emplace(ctx, dbgs());
 
     auto testClk = test.ports().front();
     auto modelClk = model.ports().front();

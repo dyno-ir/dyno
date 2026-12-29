@@ -2815,6 +2815,13 @@ public:
   constexpr void normalize() {
     assert(words.size() <= getExtNumWords() ||
            (numBits == 0 && words.size() == 1));
+    if (words.size() == 1 && numBits != 0 && numBits <= WordBits) {
+      extend() = 0;
+      words.back() &= modulo_mask<uint32_t>(numBits);
+      if constexpr (requires(BigIntBase b) { b.words.try_to_inline(); })
+        words.try_to_inline();
+      return;
+    }
     if (getNumWords() * bit_mask_sz<uint32_t> < numBits) {
       normalizeExtend();
       prune();
