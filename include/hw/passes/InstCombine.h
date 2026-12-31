@@ -3,7 +3,6 @@
 #include "dyno/CFG.h"
 #include "dyno/Constant.h"
 #include "dyno/Context.h"
-#include "dyno/CustomInstr.h"
 #include "dyno/DeepCopy.h"
 #include "dyno/HierBlockIterator.h"
 #include "dyno/IDs.h"
@@ -130,8 +129,6 @@ class InstCombinePass : public Pass<InstCombinePass> {
   CSEDedupeMap cseMap;
 
 public:
-  using TaggedIRef = CustomInstrRef<InstrRef, uint64_t>;
-
   // this is a bool that contains information on what pattern matched (function)
   struct PatBool {
     const char *function;
@@ -190,7 +187,7 @@ private:
   }
 
   void deleteMatchedInstr(InstrRef instr) {
-    auto &slot = TaggedIRef{instr}.get();
+    uint8_t &slot = instr.custom();
     if (!slot) {
       slot = 1;
       currentMatched.emplace_back(instr);
@@ -235,7 +232,7 @@ private:
       replacedInstrs.emplace_back(operand.instr());
 
     for (auto instr : replacedInstrs) {
-      if (TaggedIRef{instr}.get())
+      if (instr.custom())
         continue;
       recomputeAnalysesAtDefs(instr);
       cseMap.findOrInsertCFG(
@@ -2727,7 +2724,7 @@ private:
     for (auto newInstr : newInstrs)
       copyDebugInfo(old, newInstr);
     HWInstrBuilder build{ctx};
-    if (TaggedIRef{old}.get()) {
+    if (old.custom()) {
       for (auto op : old) {
 
         // delete nested instructions
@@ -2742,12 +2739,12 @@ private:
           if (auto asWire = op->dyn_as<WireRef>();
               asWire && asWire.hasSingleUse() && asWire.hasSingleDef()) {
             auto defI = asWire.getDefI();
-            if (!TaggedIRef{defI}.get() && defI.getNumDefs() == 1)
+            if (!defI.custom() && defI.getNumDefs() == 1)
               deleteMatchedInstr(defI);
           } else if (auto asPtr = op->dyn_as<HWPtrRef>();
                      asPtr && asPtr.hasSingleUse() && asPtr.hasSingleDef()) {
             auto defI = asPtr.getSingleDef()->instr();
-            if (!TaggedIRef{defI}.get() && defI.getNumDefs() == 1)
+            if (!defI.custom() && defI.getNumDefs() == 1)
               deleteMatchedInstr(defI);
           }
         }
@@ -2775,7 +2772,7 @@ private:
   }
 
   void runOnInstr(InstrRef instr) {
-    if (TaggedIRef{instr}.get())
+    if (instr.custom())
       return;
     auto lastWorklistSize = worklist.size();
 
@@ -2793,7 +2790,7 @@ private:
       dbgs() << result.function << ":\n";
 
       for (auto instr : currentMatched) {
-        dbgs() << (TaggedIRef{instr}.get() ? "< " : "  ");
+        dbgs() << (instr.custom() ? "< " : "  ");
         print.printInstr(instr, true, false);
       }
 
@@ -2818,7 +2815,7 @@ private:
 
     if (config.cse) {
       for (auto instr : Range{newInstrsV}.resolve(ctx)) {
-        if (TaggedIRef{instr}.get())
+        if (instr.custom())
           continue;
         cseMap.findOrInsertCFG(
             instr,
@@ -2911,10 +2908,10 @@ public:
 
   void runWrapper(auto &&runFunc) {
     for (auto instr : ctx.getStore<Instr>())
-      TaggedIRef{instr}.get() = 0;
+      instr.custom() = 0;
 
     ctx.getStore<Instr>().createHooks.emplace_back([&](InstrRef ref) {
-      TaggedIRef{ref}.get() = 0;
+      ref.custom() = 0;
       worklist.emplace_back(ref);
     });
     ctx.getStore<Instr>().destroyHooks.emplace_back([&](InstrRef ref) {
@@ -2941,7 +2938,7 @@ public:
       ctx.getCFG().numbering.reset();
 
     for (auto instr : ctx.getStore<Instr>())
-      assert(!TaggedIRef{instr}.get());
+      assert(!instr.custom());
   }
 
   void enableNumbering() {

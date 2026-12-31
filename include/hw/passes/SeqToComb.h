@@ -1,6 +1,5 @@
 #pragma once
 #include "dyno/CFG.h"
-#include "dyno/CustomInstr.h"
 #include "dyno/HierBlockIterator.h"
 #include "dyno/Instr.h"
 #include "dyno/Pass.h"
@@ -29,8 +28,6 @@ public:
   Config config;
   auto make(Context &ctx) { return SeqToCombPass(ctx); }
   explicit SeqToCombPass(Context &ctx) : ctx(ctx) {}
-
-  using TaggedRegRef = CustomInstrRef<RegisterIRef, uint64_t>;
 
   auto findAccessedFrags(ProcessIRef storeProc, RegisterIRef reg) {
     GenericPartitions<BoolFragment, 4> frags(*reg.getNumBits(), false);

@@ -40,7 +40,7 @@ static void deleteF(SmallVecImpl<InstrRef> &matched, Context &ctx,
                     InstrRef ref) {
   // for (auto op : ref)
   //   op.replace(FatDynObjRef<>{nullref});
-  InstCombinePass::TaggedIRef{ref}.get() = 1;
+  ref.custom() = 1;
   matched.emplace_back(ref);
 }
 

@@ -114,4 +114,75 @@ but up to type)
     - IMPORT/EXPORT semantics for smth like yield values?
 
 */
+
+/*
+core.OPEN :hw.module() {
+  hw.COMB_PROCES_DEF :block{
+    logic.INPUT %a:bit %b:bit ...
+    core.OPEN :logic.graph() :block {
+      // core.external references the store for that type one up in the hierarchy
+      op.AND %c core.external(%a) core.external(%b)
+      op.AND %d:core.external(bit) %c ...
+
+    }
+    logic.OUTPUT %w:wire(1) %c
+  }
+}
+core.OPEN :hw.module() {
+  core.OPEN %g:logic.graph() :block {
+    op.AND %c:bit %a %b
+    op.AND %d:bit %c ...
+  }
+  hw.COMB_PROCES_DEF :block{
+    logic.INPUT :core.external(%a,%g) :core.external(%b,%g) ...
+    logic.OUTPUT %w:wire(1) external(%c,%g)
+  }
+
+}
+
+EXPORT :symbol("someFunc") :?func 
+op.FUNCTION_DEF %someFunc:func {
+
+}
+IMPORT %someFunc:func symbol("someFunc")
+op.FUNCTION_DEF :func {
+  op.CALL %someFunc
+}
+
+op.FUNCTION_DEF :func {
+  op.CALL core.external(%someFunc,%ctx)
+}
+
+Cross-context def/use:
+operandref can be a core.external
+Special overrides:
+OperandRef::isExternal()
+Normal defUse is not impacted by external except for asserts that none are present.
+Special accesors for when the caller excepts externals:
+addExternal()
+replaceAllUsesExternal
+refs: core.instr id3 op1, core.external id3,
+external store is in dominating ctx.
+defuse in external obj is used by instrs in the other context.
+
+This should also used for Symbols and all other defContext-type mechanisms.
+This is the blessed way to do cross-ctx refs.
+
+class COperand {
+  ObjID obj;
+}
+class CInstr : public TrailingObjArr<CInstr,COperand> {
+  uint8_t opc;
+  uint8_t dialect;
+  uint8_t ty;
+  uint8_t numOperands;
+
+  uint8_t otherTy;
+  uint8_t custom;
+}
+core.OPEN :dmt.satsolver() :cblock {
+  DEF %a:dmt.satvar()
+  DEF dmt.clause()
+}
+ */
 }; // namespace dyno

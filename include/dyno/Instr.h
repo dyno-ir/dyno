@@ -41,7 +41,6 @@ class Operand : public ByValueRTTIUtilMixin<Operand>, ByValueRTTITag2 {
   friend class OperandRef;
   friend class InstrBuilder;
   friend class InstrDefUse;
-  friend class GenericOperand;
 
   DynObjRef ref;
   InlineStorage<sizeof(void *)> custom;
@@ -104,7 +103,7 @@ public:
 };
 static_assert(sizeof(Operand) == 16);
 
-class Instr : public TrailingObjArr<Instr, Operand> {
+class alignas(uint64_t) Instr : public TrailingObjArr<Instr, Operand> {
   friend class TrailingObjArr;
   friend class InstrRef;
   friend class OperandRef;
@@ -113,12 +112,9 @@ class Instr : public TrailingObjArr<Instr, Operand> {
 
   OpcodeID opc;
   DialectID dialect;
-  uint8_t _unused; // num extra operands/storage
+  uint8_t custom;
   uint16_t numOperands;
   uint16_t numDefs;
-
-protected:
-  InlineStorage<8> customStorage;
 
 public:
   using iterator = Operand *;
@@ -136,9 +132,8 @@ public:
   ~Instr() = default;
 
   Instr(Instr &&old, size_t numOperands)
-      : opc(old.opc), dialect(old.dialect), _unused(old._unused),
-        numOperands(numOperands), numDefs(old.numDefs),
-        customStorage(old.customStorage) {
+      : opc(old.opc), dialect(old.dialect), custom(old.custom),
+        numOperands(numOperands), numDefs(old.numDefs) {
     assert(numOperands < 0x10000);
   }
 
@@ -158,7 +153,7 @@ private:
 
   size_t getNumTrailing() { return numOperands; }
 };
-static_assert(sizeof(Instr) == 16);
+static_assert(sizeof(Instr) == 8);
 static_assert(TrailingObj<Instr>);
 
 class OperandRef {
@@ -394,10 +389,7 @@ public:
     return getDialectOpcode().is(opcs...);
   }
 
-  auto &customStorage() { return ptr->customStorage; }
-  void clearCustomStorage() {
-    InlineStorageRef<uint64_t>{this->customStorage()}.emplace(0);
-  }
+  uint8_t &custom() const { return ptr->custom; }
   InstrRef dyn_as_opc(DialectOpcode opc) {
     if (this->getDialectOpcode() == opc)
       return *this;
@@ -437,23 +429,12 @@ concept IsFatOperandRef = IsThinOperandRef<T> && requires(T ref) {
   ref->template as<FatDynObjRef<>>();
 };
 
-// #define INSERT_ERASE_HOOK
-
 class InstrDefUse {
   friend class Operand;
   friend class OperandRef;
 
-  using insert_hook_t = bool (*)(InstrDefUse *, OperandRef);
-  using erase_hook_t = bool (*)(InstrDefUse *, uint32_t);
-
   uint16_t numDefs = 0;
   SmallVec<OperandRef, 4> refs;
-#ifdef INSERT_ERASE_HOOK
-  // could move existence into a bit field, and store these after InstrDefUse
-  // in the parent object.
-  insert_hook_t insertHook = nullptr;
-  erase_hook_t eraseHook = nullptr;
-#endif
 
 public:
   InstrDefUse() = default;
@@ -462,8 +443,6 @@ public:
   InstrDefUse &operator=(const InstrDefUse &) = delete;
   InstrDefUse &operator=(InstrDefUse &&) = delete;
 
-  using operand_t = Operand;
-  using operand_ref_t = OperandRef;
   using iterator = const OperandRef *;
 
   unsigned getNumDefsAndUses() const { return refs.size(); }
@@ -554,54 +533,10 @@ public:
     return replaceAllUsesWith(newRef, [](OperandRef) {});
   }
 
-#ifdef INSERT_ERASE_HOOK
-  void setInsertHook(insert_hook_t insertHook) {
-    this->insertHook = insertHook;
-  }
-  void setEraseHook(erase_hook_t eraseHook) { this->eraseHook = eraseHook; }
-#endif
-
-  void manual_move(unsigned from, unsigned to) {
-    if (to == from)
-      return;
-    assert(to <= refs.size());
-    assert(from < refs.size());
-    if (to == refs.size()) {
-      refs.emplace_back(std::move(refs[from]));
-    } else {
-      refs[to] = std::move(refs[from]);
-    }
-    refs[to].setLinkIdx(to);
-  }
-
-  void manual_insert(unsigned idx, OperandRef opRef) {
-    assert(idx <= refs.size());
-    if (idx == refs.size()) {
-      refs.emplace_back(opRef);
-    } else {
-      refs[idx] = opRef;
-    }
-    refs[idx].setLinkIdx(idx);
-  }
-
-  void manual_pop_back() {
-    refs.back().setLinkIdx(0);
-    refs.pop_back();
-  }
-
 private:
   void insert(OperandRef opRef) {
     assert(opRef.hasDefUse());
     assert(!opRef->ref.isCustom());
-#ifdef INSERT_ERASE_HOOK
-    if (insertHook) [[unlikely]] {
-      if (insertHook(this, opRef)) {
-        if (opRef.isDef())
-          numDefs++;
-        return;
-      }
-    }
-#endif
     unsigned pos;
     if (opRef.isDef()) [[unlikely]] {
       pos = numDefs++;
@@ -620,13 +555,6 @@ private:
   void insertUse(OperandRef opRef) {
     assert(opRef.hasDefUse());
     assert(!opRef->ref.isCustom());
-#ifdef INSERT_ERASE_HOOK
-    if (insertHook) [[unlikely]] {
-      if (insertHook(this, opRef)) {
-        return;
-      }
-    }
-#endif
     unsigned pos = refs.size();
     refs.emplace_back(opRef);
     opRef.setLinkIdx(pos);
@@ -636,16 +564,6 @@ private:
     unsigned pos = ref.getLinkIdx();
     assert(pos < refs.size());
     assert(refs.size() > 0);
-#ifdef INSERT_ERASE_HOOK
-    if (eraseHook) [[unlikely]] {
-      bool isDef = refs[pos].isDef();
-      if (eraseHook(this, pos)) {
-        if (isDef)
-          numDefs--;
-        return;
-      }
-    }
-#endif
     if (refs[pos].isDef()) {
       if (numDefs > 1 && pos != numDefs - 1U) {
         refs[pos] = std::move(refs[numDefs - 1]);
@@ -767,96 +685,6 @@ public:
     return false;
   }
 };
-
-template <typename Base, unsigned NumCategories, auto ClassifierF>
-class CategoricalDefUse : public Base {
-public:
-  using classifier_func_t = unsigned (*)(typename Base::operand_ref_t);
-  std::array<uint32_t, NumCategories> catBounds = {};
-  CategoricalDefUse() {
-    this->setEraseHook(erase);
-    this->setInsertHook(insert);
-  }
-  static unsigned
-  classifyIdx(CategoricalDefUse<Base, NumCategories, ClassifierF> *self,
-              unsigned idx) {
-    // i bet this is faster than binary search
-    for (size_t i = 0; i < NumCategories; i++)
-      if (self->catBounds[i] > idx)
-        return i;
-    dyno_unreachable("not classified");
-  }
-  static unsigned classifyIdxBinSearch(
-      CategoricalDefUse<Base, NumCategories, ClassifierF> *self, unsigned idx) {
-    size_t lb = 0;
-    size_t ub = NumCategories - 1;
-
-    while (true) {
-      size_t center = lb + (ub - lb) / 2;
-
-      size_t lower = (center == 0) ? 0 : self->catBounds[center - 1];
-      size_t upper = self->catBounds[center];
-
-      if (idx < lower)
-        ub = center;
-      else if (idx >= upper)
-        lb = center + 1;
-      else
-        return center;
-    }
-  }
-
-  static bool insert(Base *base, Base::operand_ref_t ref) {
-
-    auto self =
-        static_cast<CategoricalDefUse<Base, NumCategories, ClassifierF> *>(
-            base);
-
-    unsigned useClassID = ClassifierF(ref);
-    // O(#categories) insertion, keeps inter-category order but not intra (base
-    // case of this for use+def is implemented in instrDefUse)
-    for (unsigned id = NumCategories - 1; id != useClassID; id--) {
-      base->manual_move(self->catBounds[id - 1], self->catBounds[id]);
-      self->catBounds[id]++;
-    }
-    base->manual_insert(self->catBounds[useClassID]++, ref);
-    return true;
-  }
-  static bool erase(Base *base, DynObjRef ref) {
-
-    auto self =
-        static_cast<CategoricalDefUse<Base, NumCategories, ClassifierF> *>(
-            base);
-
-    unsigned useClassID = classifyIdx(self, ref.getCustom());
-    // move last ref in same category into slot we're freeing
-    base->manual_move(self->catBounds[useClassID] - 1, ref.getCustom());
-    for (unsigned id = useClassID; id < NumCategories - 1; id++) {
-      // move last of next category into last of current category (now first of
-      // next category)
-      base->manual_move(self->catBounds[id + 1] - 1, self->catBounds[id] - 1);
-      self->catBounds[id]--;
-    }
-
-    base->manual_pop_back();
-    self->catBounds[NumCategories - 1]--;
-    return true;
-  }
-
-  auto usesOfCategory(unsigned uc) {
-    return Range{this->begin() + ((uc == 0) ? 0 : catBounds[uc - 1]),
-                 this->begin() + catBounds[uc]};
-  }
-};
-
-#if 0
-inline void GenericOperand::setLinkedPos(uint16_t pos) {
-  if (auto asInstrRef = ref.dyn_as<InstrRef>())
-    asInstrRef.operand(ref.getCustom())->ref.setCustom(pos);
-  else
-    refdDefUse().refs[ref.getCustom()].ref.setCustom(pos);
-}
-#endif
 
 template <typename T> void OperandRef::replace(FatDynObjRef<T> newRef) const {
   auto &op = (**this);

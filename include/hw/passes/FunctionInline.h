@@ -1,7 +1,6 @@
 #pragma once
 #include "dyno/CFG.h"
 #include "dyno/Context.h"
-#include "dyno/CustomInstr.h"
 #include "dyno/DeepCopy.h"
 #include "dyno/HierBlockIterator.h"
 #include "dyno/Instr.h"
@@ -20,10 +19,9 @@
 #include "support/Debug.h"
 #include "support/DenseMap.h"
 #include "support/ErrorRecovery.h"
+#include <limits>
 
 namespace dyno {
-
-using TaggedCallRef = CustomInstrRef<CallInstrRef, uint64_t>;
 
 class FunctionInlinePass : public Pass<FunctionInlinePass> {
   Context &ctx;
@@ -38,7 +36,7 @@ private:
         auto parent = HWInstrRef{asCall}.parent(ctx);
         if (!parent.is<FunctionIRef>())
           worklist.emplace_back(asCall);
-        TaggedCallRef{asCall}.get() = 0;
+        asCall.custom() = 0;
         funcs.findOrInsert(asCall.func());
       }
     }
@@ -128,9 +126,10 @@ private:
               worklist.emplace_back(newCall);
               if (!calledAny) {
                 // mark to pop this entry when done.
-                TaggedCallRef{newCall}.get() =
-                    1 + TaggedCallRef{callInstr}.get();
-                TaggedCallRef{callInstr}.get() = 0;
+                if (callInstr.custom() == std::numeric_limits<uint8_t>::max())
+                  report_fatal_error(ctx, callInstr, "calls nested too deeply");
+                newCall.custom() = callInstr.custom() + 1;
+                callInstr.custom() = 0;
               }
               calledAny = true;
               return true;
@@ -144,9 +143,9 @@ private:
           report_fatal_error(ctx, funcInstr, "mutual recursion");
         }
         callStack.emplace_back(funcInstr);
-        assert(TaggedCallRef{callInstr}.get() == 0);
+        assert(callInstr.custom() == 0);
       } else {
-        for (uint64_t i = 0; i < TaggedCallRef{callInstr}.get(); i++) {
+        for (uint32_t i = 0; i < callInstr.custom(); i++) {
           callStack.pop_back();
         }
       }
