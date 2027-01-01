@@ -93,8 +93,18 @@ private:
   };
 
   class PortPartition : public GenericPartitions<PortFrag, 4> {
+    uint32_t lastCoveredAddr = 0;
+    uint32_t lastCoveredBits = 0;
+
   public:
     using GenericPartitions::GenericPartitions;
+
+    template <typename... Args>
+    void writeSingle(uint32_t dstAddr, uint32_t len, Args &&...args) {
+      if (dstAddr < lastCoveredAddr)
+        lastCoveredAddr = lastCoveredBits = 0;
+      GenericPartitions::writeSingle(dstAddr, len, std::forward<Args>(args)...);
+    }
 
     bool isCovered(uint32_t addr, uint32_t len) {
       // oob is covered
@@ -118,6 +128,15 @@ private:
       forActiveRegions(addr, len,
                        [&](uint32_t, uint32_t actLen) { numBits += actLen; });
       return numBits;
+    }
+
+    uint32_t getNumCoveredBitsBelow(uint32_t addr) {
+      if (addr < lastCoveredAddr)
+        lastCoveredAddr = lastCoveredBits = 0;
+      lastCoveredBits +=
+          getNumCoveredBits(lastCoveredAddr, addr - lastCoveredAddr);
+      lastCoveredAddr = addr;
+      return lastCoveredBits;
     }
 
     // calls callback(addr, len) for all active regions in the larger addr+:len
@@ -705,16 +724,17 @@ private:
               continue;
           }
 
+          const uint32_t modAddr = repIdx * modelPortWidth + modSt.base();
           auto adjModPortLen = mapping.modelRangeEnable.getNumCoveredBits(
-              repIdx * modelPortWidth + modSt.base(), modSt.getLen());
+              modAddr, modSt.getLen());
 
           if (adjModPortLen == 0)
             continue;
 
           // base address of duplicates is shifted.
           // their factor is implicitly multiplied by repIdx.
-          const auto baseAddr = mapping.modelRangeEnable.getNumCoveredBits(
-              0, repIdx * modelPortWidth + modSt.base());
+          const uint32_t baseAddr =
+              mapping.modelRangeEnable.getNumCoveredBitsBelow(modAddr);
           auto adjAddr = baseAddr;
 
           // can't make loads faster, skip.
